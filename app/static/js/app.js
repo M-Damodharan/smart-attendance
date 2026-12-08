@@ -118,6 +118,41 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // ==========================================
+// Responsive Mobile/Tablet Navigation Drawer
+// ==========================================
+function toggleMobileNav(forceState) {
+  const nav = document.getElementById('main-nav');
+  const backdrop = document.getElementById('nav-drawer-backdrop');
+  const btn = document.getElementById('mobile-menu-toggle');
+  if (!nav) return;
+
+  const isOpen = nav.classList.contains('drawer-open');
+  const nextOpen = typeof forceState === 'boolean' ? forceState : !isOpen;
+
+  nav.classList.toggle('drawer-open', nextOpen);
+  if (backdrop) backdrop.classList.toggle('open', nextOpen);
+  if (btn) btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  document.body.style.overflow = nextOpen ? 'hidden' : '';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const nav = document.getElementById('main-nav');
+  if (nav) {
+    nav.querySelectorAll('a').forEach(a => {
+      a.addEventListener('click', () => {
+        if (window.innerWidth <= 1024) toggleMobileNav(false);
+      });
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') toggleMobileNav(false);
+  });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 1024) toggleMobileNav(false);
+  });
+});
+
+// ==========================================
 // AI Assistant Chat Controller
 // ==========================================
 function toggleAIChat(show) {
