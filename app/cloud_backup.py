@@ -38,9 +38,16 @@ ALL_SYNC_TABLES = [
 
 
 def _get_snapshots_dir() -> str:
-    base = current_app.config.get("BASE_DIR") or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    s_dir = os.path.join(base, "backups", "cloud_snapshots")
-    os.makedirs(s_dir, exist_ok=True)
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+        s_dir = "/tmp/backups/cloud_snapshots"
+    else:
+        base = current_app.config.get("BASE_DIR") or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        s_dir = os.path.join(base, "backups", "cloud_snapshots")
+    try:
+        os.makedirs(s_dir, exist_ok=True)
+    except OSError:
+        s_dir = "/tmp/backups/cloud_snapshots"
+        os.makedirs(s_dir, exist_ok=True)
     return s_dir
 
 
@@ -56,6 +63,13 @@ def _ensure_backup_history_table(db):
                 file_size INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'VERIFIED',
                 reason TEXT
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS cloud_backup_snapshots (
+                backup_id TEXT PRIMARY KEY,
+                snapshot_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
             )
         """)
         db.commit()
@@ -248,19 +262,23 @@ def create_cloud_backup(
     snapshot_data["total_records"] = total_records
 
     # Serialize to JSON and compute SHA-256
-    json_bytes = json.dumps(snapshot_data, indent=2, ensure_ascii=False).encode("utf-8")
+    json_str = json.dumps(snapshot_data, indent=2, ensure_ascii=False)
+    json_bytes = json_str.encode("utf-8")
     sha256_hash = hashlib.sha256(json_bytes).hexdigest()
     snapshot_data["sha256_hash"] = sha256_hash
 
-    # Save snapshot file to disk
+    # Save snapshot file to writable cache dir
     s_dir = _get_snapshots_dir()
     filepath = os.path.join(s_dir, f"{backup_id}.json")
-    with open(filepath, "wb") as f:
-        f.write(json_bytes)
+    try:
+        with open(filepath, "wb") as f:
+            f.write(json_bytes)
+    except OSError as e:
+        logger.warning(f"Could not write snapshot to local cache {filepath}: {e}")
 
     file_size = len(json_bytes)
 
-    # Save to cloud_backup_history table in database
+    # Save to cloud_backup_history & cloud_backup_snapshots in Cloud DB
     db.execute(
         """
         INSERT OR REPLACE INTO cloud_backup_history
@@ -269,6 +287,16 @@ def create_cloud_backup(
         """,
         (backup_id, now_ist, snapshot_data["created_by"], total_records, sha256_hash, file_size, reason)
     )
+    try:
+        db.execute(
+            """
+            INSERT OR REPLACE INTO cloud_backup_snapshots (backup_id, snapshot_json, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (backup_id, json_str, now_ist)
+        )
+    except Exception as e:
+        logger.warning(f"Could not store snapshot JSON in cloud_backup_snapshots: {e}")
     db.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('last_cloud_backup_ts', ?)", (now_ist,))
     db.commit()
 
@@ -312,6 +340,21 @@ def get_or_reconstruct_snapshot(backup_id: str) -> Optional[str]:
     try:
         db = get_db()
         _ensure_backup_history_table(db)
+
+        # Check if exact snapshot JSON is stored in Cloud DB
+        snap_row = None
+        try:
+            snap_row = db.execute(
+                "SELECT snapshot_json FROM cloud_backup_snapshots WHERE backup_id=?", (safe_bid,)
+            ).fetchone()
+        except Exception:
+            snap_row = None
+
+        if snap_row and snap_row["snapshot_json"]:
+            os.makedirs(s_dir, exist_ok=True)
+            with open(filepath, "wb") as f:
+                f.write(snap_row["snapshot_json"].encode("utf-8"))
+            return filepath
 
         hist = db.execute(
             "SELECT * FROM cloud_backup_history WHERE backup_id=?", (safe_bid,)
@@ -437,28 +480,31 @@ def list_cloud_backups() -> List[Dict[str, Any]]:
         })
 
     # Also scan snapshots dir for any unrecorded JSON files
-    s_dir = _get_snapshots_dir()
-    for fname in sorted(os.listdir(s_dir), reverse=True):
-        if fname.endswith(".json") and fname[:-5] not in seen_ids:
-            bid = fname[:-5]
-            try:
-                fpath = os.path.join(s_dir, fname)
-                fsize = os.path.getsize(fpath)
-                with open(fpath, "rb") as f:
-                    content = f.read()
-                data = json.loads(content.decode("utf-8"))
-                backups.append({
-                    "backup_id": bid,
-                    "created_at": data.get("created_at_ist", "-"),
-                    "created_by": data.get("created_by", "System"),
-                    "record_count": data.get("total_records", 0),
-                    "sha256_hash": hashlib.sha256(content).hexdigest(),
-                    "file_size": fsize,
-                    "status": "VERIFIED",
-                    "reason": data.get("reason", "Filesystem Snapshot")
-                })
-            except Exception:
-                pass
+    try:
+        s_dir = _get_snapshots_dir()
+        for fname in sorted(os.listdir(s_dir), reverse=True):
+            if fname.endswith(".json") and fname[:-5] not in seen_ids:
+                bid = fname[:-5]
+                try:
+                    fpath = os.path.join(s_dir, fname)
+                    fsize = os.path.getsize(fpath)
+                    with open(fpath, "rb") as f:
+                        content = f.read()
+                    data = json.loads(content.decode("utf-8"))
+                    backups.append({
+                        "backup_id": bid,
+                        "created_at": data.get("created_at_ist", "-"),
+                        "created_by": data.get("created_by", "System"),
+                        "record_count": data.get("total_records", 0),
+                        "sha256_hash": hashlib.sha256(content).hexdigest(),
+                        "file_size": fsize,
+                        "status": "VERIFIED",
+                        "reason": data.get("reason", "Filesystem Snapshot")
+                    })
+                except Exception:
+                    pass
+    except OSError:
+        pass
 
     return backups
 

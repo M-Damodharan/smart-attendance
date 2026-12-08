@@ -18,7 +18,8 @@ from app.services import now
 
 logger = logging.getLogger(__name__)
 
-BACKUP_ROOT = os.path.realpath(os.path.join(BASE_DIR, "backups"))
+_IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+BACKUP_ROOT = os.path.realpath("/tmp/backups") if _IS_VERCEL else os.path.realpath(os.path.join(BASE_DIR, "backups"))
 LATEST_BACKUP_DIR = os.path.join(BACKUP_ROOT, "latest")
 MAX_BACKUP_HISTORY = 10
 
