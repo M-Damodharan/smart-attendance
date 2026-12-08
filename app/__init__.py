@@ -174,7 +174,7 @@ def create_app(test_config=None):
             return jsonify(ok=False, error=desc, code=code), code
         return render_template("error.html", e=e), code
 
-    if not app.config.get("TESTING") and (os.environ.get("APP_ENV") == "production" or os.environ.get("RENDER")):
+    if not app.config.get("TESTING") and not os.environ.get("VERCEL") and (os.environ.get("APP_ENV") == "production" or os.environ.get("RENDER")):
         _start_keep_alive(app)
 
     return app

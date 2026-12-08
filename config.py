@@ -23,14 +23,21 @@ def _load_env_file():
 
 _load_env_file()
 
-ENV = os.environ.get("APP_ENV", "production" if os.environ.get("RENDER") else "development")
-PRODUCTION = (ENV == "production") or bool(os.environ.get("RENDER"))
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+IS_CLOUD = bool(os.environ.get("RENDER") or IS_VERCEL)
+ENV = os.environ.get("APP_ENV", "production" if IS_CLOUD else "development")
+PRODUCTION = (ENV == "production") or IS_CLOUD
 
 
 def _resolve_secret_key():
     key = os.environ.get("SECRET_KEY")
     if key and key not in ("", "change-this-secret-in-production"):
         return key
+    if IS_VERCEL:
+        # Derive a stable secret key across Vercel serverless cold starts if SECRET_KEY env var is unset
+        import hashlib
+        seed = os.environ.get("TURSO_AUTH_TOKEN") or DEFAULT_TURSO_TOKEN
+        return hashlib.sha256(f"sbg-vercel-{seed}".encode("utf-8")).hexdigest()
     key_file = os.path.join(BASE_DIR, "instance", ".secret_key")
     try:
         if os.path.exists(key_file):
@@ -77,7 +84,8 @@ class Config:
     PERMANENT_SESSION_LIFETIME = 90 * 24 * 3600     # persistent login for 90 days (3 months)
     SESSION_REFRESH_EACH_REQUEST = True             # automatically slide expiration on every user request
     BEHIND_PROXY = os.environ.get("BEHIND_PROXY", "1" if PRODUCTION else "0") == "1"
-    LOG_FILE = os.environ.get("LOG_FILE", os.path.join(BASE_DIR, "instance", "app.log"))
+    _WRITABLE_DIR = "/tmp" if IS_VERCEL else os.path.join(BASE_DIR, "instance")
+    LOG_FILE = os.environ.get("LOG_FILE", os.path.join(_WRITABLE_DIR, "app.log"))
 
     # ---- Security -------------------------------------------------------
     SECRET_KEY = _resolve_secret_key()
@@ -90,8 +98,8 @@ class Config:
     MAX_CONTENT_LENGTH = 8 * 1024 * 1024  # 8 MB per request
 
     # ---- Storage --------------------------------------------------------
-    DATABASE = os.environ.get("DATABASE", os.path.join(BASE_DIR, "instance", "attendance.db"))
-    SELFIE_DIR = os.environ.get("SELFIE_DIR", os.path.join(BASE_DIR, "instance", "selfies"))
+    DATABASE = os.environ.get("DATABASE", os.path.join(_WRITABLE_DIR, "attendance.db"))
+    SELFIE_DIR = os.environ.get("SELFIE_DIR", os.path.join(_WRITABLE_DIR, "selfies"))
 
     # Permanent 24/7 Cloud Database (Turso LibSQL in AWS Mumbai)
     TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "sbg-attendance-m-damodharan.aws-ap-south-1.turso.io")
