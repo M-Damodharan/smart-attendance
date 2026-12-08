@@ -953,11 +953,13 @@ if (document.readyState === 'loading') {
 
   // Prefetch on hover (desktop) or touchstart (mobile / Android WebView)
   document.addEventListener('pointerenter', function(e) {
+    if (!e.target || typeof e.target.closest !== 'function') return;
     const a = e.target.closest('a');
     if (a && a.href) prefetchUrl(a.getAttribute('href'));
   }, true);
 
   document.addEventListener('touchstart', function(e) {
+    if (!e.target || typeof e.target.closest !== 'function') return;
     const a = e.target.closest('a');
     if (a && a.href) prefetchUrl(a.getAttribute('href'));
   }, { passive: true, capture: true });

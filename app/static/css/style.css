@@ -5106,10 +5106,10 @@ main.wrap.instant-loading {
   scrollbar-width: thin;
 }
 
-/* Ensure no element can cause page-level horizontal overflow */
+/* Ensure no element can cause page-level horizontal overflow without breaking position: sticky */
 body, html {
-  max-width: 100vw;
-  overflow-x: hidden;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* Smooth auto-fitting grid systems */
