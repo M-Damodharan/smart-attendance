@@ -119,33 +119,35 @@
 {% endif %}
 
 <!-- Executive Header -->
-<div class="ph" style="align-items:flex-start;margin-bottom:1.25rem;">
-  <div>
-    <div style="display:flex;align-items:center;gap:10px;">
-      <h2 style="margin:0;">Executive HR Dashboard</h2>
-      <span class="badge b-approved" style="font-size:0.75rem;">● Live Sync (IST)</span>
-    </div>
-    <div class="muted small" style="margin-top:4px;">
-      Today: <strong>{{ today.strftime('%A, %d %B %Y') }}</strong> · Sri Balaji Gears Attendance Intelligence
-    </div>
-  </div>
-
-  <!-- 3D AI Biometric Robot Core (Perevoz Dribbble) -->
-  <div class="ai-hero-robot-wrap hr-align" aria-label="SBG AI Biometric Intelligence">
-    <div class="ai-robot-floating-assembly compact">
-      <div class="ai-orbit-ring outer"></div>
-      <div class="ai-orbit-ring inner"></div>
-      <div class="ai-robot-sphere compact">
-        <img src="{{ url_for('static', filename='img/ai_robot_3d.png') }}" alt="AI Biometric Intelligence Core" class="ai-robot-head-img-compact">
-        <div class="ai-robot-glow-backlight"></div>
+<div class="hr-exec-header">
+  <div class="hr-exec-top">
+    <div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <h2 style="margin:0;">Executive HR Dashboard</h2>
+        <span class="badge b-approved" style="font-size:0.75rem;">● Live Sync (IST)</span>
+      </div>
+      <div class="muted small" style="margin-top:4px;">
+        Today: <strong>{{ today.strftime('%A, %d %B %Y') }}</strong> · Sri Balaji Gears Attendance Intelligence
       </div>
     </div>
-    <span class="ai-analysis-badge-mini">
-      <span class="telemetry-dot pulse"></span> AI Biometrics Active
-    </span>
+
+    <!-- 3D AI Biometric Robot Core (Perevoz Dribbble) -->
+    <div class="ai-hero-robot-wrap hr-align" aria-label="SBG AI Biometric Intelligence">
+      <div class="ai-robot-floating-assembly compact">
+        <div class="ai-orbit-ring outer"></div>
+        <div class="ai-orbit-ring inner"></div>
+        <div class="ai-robot-sphere compact">
+          <img src="{{ url_for('static', filename='img/ai_robot_3d.png') }}" alt="AI Biometric Intelligence Core" class="ai-robot-head-img-compact">
+          <div class="ai-robot-glow-backlight"></div>
+        </div>
+      </div>
+      <span class="ai-analysis-badge-mini">
+        <span class="telemetry-dot pulse"></span> AI Biometrics Active
+      </span>
+    </div>
   </div>
 
-  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+  <div class="hr-action-bar">
     <a class="btn sm primary" href="{{ url_for('hr.powerbi_dashboard') }}" style="background:linear-gradient(135deg, #f59e0b, #d97706);border-color:#d97706;font-weight:700;">📊 Power BI Analytics</a>
     <a class="btn sm primary" href="{{ url_for('hr.cloud_backup_sync') }}" style="background:linear-gradient(135deg, #059669, #10b981);border-color:#10b981;font-weight:700;">☁️ Cloud Backup &amp; Sync</a>
     <a class="btn sm primary" href="{{ url_for('hr.payroll') }}" style="background:linear-gradient(135deg, #4f46e5, #6366f1);border-color:#6366f1;font-weight:700;">💰 Monthly Payroll</a>
@@ -189,7 +191,7 @@
     </div>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:12px">
+  <div class="workforce-grid">
     <div class="workforce-tier-card">
       <span class="tier-title">💼 Staff Portal</span>
       <b class="tier-number staff">{{ workforce['staff'] }}</b>
@@ -227,29 +229,29 @@
     <span style="font-weight:700;font-size:0.82rem;color:var(--brand-accent);text-transform:uppercase;letter-spacing:0.5px;">Active Category Working Rules &amp; Overtime Policies</span>
     <a href="{{ url_for('hr.settings') }}" class="muted small" style="color:var(--brand-accent);">Manage in Settings →</a>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:10px;">
-    <div style="padding:8px 12px;background:var(--bg-card);border:1px solid var(--border-default);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;">
+  <div class="policy-grid">
+    <div class="policy-card-item">
       <div>
         <span style="font-weight:700;font-size:0.9rem;">Staff Category</span>
         <span class="muted small" style="display:block">10 Regular Working Hours/day</span>
       </div>
       <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);font-weight:600;">Hours &gt; 10 = OT</span>
     </div>
-    <div style="padding:8px 12px;background:var(--bg-card);border:1px solid var(--border-default);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;">
+    <div class="policy-card-item">
       <div>
         <span style="font-weight:700;font-size:0.9rem;">Employees Category</span>
         <span class="muted small" style="display:block">12 Regular Working Hours/day</span>
       </div>
       <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);font-weight:600;">Hours &gt; 12 = OT</span>
     </div>
-    <div style="padding:8px 12px;background:var(--bg-card);border:1px solid var(--border-default);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;">
+    <div class="policy-card-item">
       <div>
         <span style="font-weight:700;font-size:0.9rem;">Contract Employees</span>
         <span class="muted small" style="display:block">10 Regular Hours + 2 Hours OT</span>
       </div>
       <span class="badge" style="background:var(--status-ot-bg);color:var(--status-ot);font-weight:600;">Configured 2h OT</span>
     </div>
-    <div style="padding:8px 12px;background:var(--bg-card);border:1px solid var(--border-default);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;">
+    <div class="policy-card-item">
       <div>
         <span style="font-weight:700;font-size:0.9rem;">Accounts &amp; Finance</span>
         <span class="muted small" style="display:block">10 Regular Working Hours/day</span>

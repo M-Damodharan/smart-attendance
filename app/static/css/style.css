@@ -497,15 +497,23 @@ code {
 /* Layout Container — Auto-Fit Fluid Responsiveness (Mobile to 4K PC) */
 .wrap {
   width: 100%;
-  max-width: min(94vw, 840px);
+  max-width: min(96vw, 1380px);
   margin: 0 auto;
-  padding: 1.5rem 1rem 3.5rem;
+  padding: 1.5rem 1.25rem 3.5rem;
   box-sizing: border-box;
 }
 .wrap.wide {
   width: 100%;
-  max-width: min(96vw, 1560px);
+  max-width: min(96vw, 1520px);
+  margin: 0 auto;
   padding: 1.5rem 1.25rem 4rem;
+  box-sizing: border-box;
+}
+.topbar,
+.nav {
+  padding-left: max(1.25rem, calc((100vw - 1520px) / 2 + 1.25rem));
+  padding-right: max(1.25rem, calc((100vw - 1520px) / 2 + 1.25rem));
+  box-sizing: border-box;
 }
 
 /* Page Headers */
@@ -558,9 +566,16 @@ code {
 .grid2 {
   display: grid;
   gap: 1.25rem;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
 }
-@media (max-width: 760px) {
+.grid2 > .card {
+  margin-bottom: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 900px) {
   .grid2 { grid-template-columns: 1fr; }
 }
 
@@ -1969,30 +1984,33 @@ summary {
 }
 
 /* ==========================================================================
-   HR Admin Dashboard: 3D Raised KPI Tiles & Registers
+   HR Admin Dashboard: 3D Raised KPI Tiles & Balanced Enterprise Grids
    ========================================================================== */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 0.95rem;
-  margin-bottom: 1.35rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  align-items: stretch;
 }
-@media (max-width: 960px) {
-  .kpis { grid-template-columns: repeat(3, 1fr); }
-}
-@media (max-width: 520px) {
-  .kpis { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 900px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .kpi {
   background: var(--bg-card);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  padding: 1.1rem;
+  padding: 1.15rem 1.25rem;
   box-shadow: 0 4px 0 var(--border-default), 0 6px 14px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   border-top: 4px solid var(--border-default);
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  box-sizing: border-box;
 }
 .kpi:hover {
   transform: translateY(-3px);
@@ -3717,7 +3735,99 @@ tbody tr:hover td.sticky {
   50% { box-shadow: 0 4px 20px rgba(79, 70, 229, 0.65), 0 0 8px #38bdf8; }
 }
 
-/* Workforce Tier Cards Styling */
+/* Workforce Tier Cards & Balanced Enterprise Dashboard Grids */
+.workforce-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.policy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.policy-card-item {
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 100%;
+  box-sizing: border-box;
+}
+.hr-exec-header {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.hr-exec-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.hr-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.pbi-kpi-ribbon {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 1.25rem;
+  align-items: stretch;
+}
+.pbi-kpi-ribbon > .card {
+  margin-bottom: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.pbi-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+  align-items: stretch;
+}
+.pbi-grid-2 > .card {
+  margin-bottom: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.pbi-dept-split {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+@media (max-width: 1279px) {
+  .pbi-kpi-ribbon { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .workforce-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .policy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .pbi-grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 767px) {
+  .pbi-kpi-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workforce-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workforce-grid > .workforce-tier-card:last-child { grid-column: 1 / -1; }
+  .policy-grid { grid-template-columns: 1fr; }
+  .pbi-dept-split { grid-template-columns: 1fr; }
+}
+
 .workforce-tier-card {
   padding: 14px;
   background: var(--bg-card);
@@ -3725,6 +3835,11 @@ tbody tr:hover td.sticky {
   border-radius: 12px;
   box-shadow: 0 3px 0 var(--border-default), 0 4px 10px rgba(0, 0, 0, 0.08);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  box-sizing: border-box;
 }
 .workforce-tier-card:hover {
   transform: translateY(-2px);
@@ -4952,10 +5067,15 @@ body, html {
 }
 
 /* Smooth auto-fitting grid systems */
-.two, .grid2 {
+.two {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 1.25rem;
+  align-items: stretch;
+}
+.two > .card {
+  margin-bottom: 0;
+  height: 100%;
 }
 
 .grid3 {

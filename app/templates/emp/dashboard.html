@@ -138,35 +138,40 @@
 </section>
 {% endif %}
 
-<section class="card">
-  <div style="display:flex; justify-content:space-between; align-items:center;">
-    <h3 style="margin:0;">{{ month_name }}</h3>
-    <span class="muted small">Monthly Register</span>
-  </div>
-  <div class="stats">
-    <div><b>{{ summary['P'] + summary['OT'] }}</b><span>Present</span></div>
-    <div><b>{{ summary['HD'] }}</b><span>Half day</span></div>
-    <div><b>{{ summary['A'] }}</b><span>Absent</span></div>
-    <div><b>{{ summary['OT'] }}</b><span>OT days</span></div>
-    <div><b>{{ summary['L'] }}</b><span>Leave</span></div>
-    <div><b>{{ summary['late'] }}</b><span>Late</span></div>
-  </div>
-  <p class="muted small" style="margin-top: 12px;">Worked <b>{{ summary['hours'] }} h</b> this month · OT <b>{{ summary['ot_hours'] }} h</b>{% if pend %} · <a href="{{ url_for('emp.leave') }}" style="color:var(--brand-accent); font-weight:600;">{{ pend }} request(s) pending</a>{% endif %}</p>
-</section>
+<div class="grid2" style="margin-bottom:1.25rem;">
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+      <h3 style="margin:0;">{{ month_name }}</h3>
+      <span class="muted small">Monthly Register</span>
+    </div>
+    <div class="stats">
+      <div><b>{{ summary['P'] + summary['OT'] }}</b><span>Present</span></div>
+      <div><b>{{ summary['HD'] }}</b><span>Half day</span></div>
+      <div><b>{{ summary['A'] }}</b><span>Absent</span></div>
+      <div><b>{{ summary['OT'] }}</b><span>OT days</span></div>
+      <div><b>{{ summary['L'] }}</b><span>Leave</span></div>
+      <div><b>{{ summary['late'] }}</b><span>Late</span></div>
+    </div>
+    <p class="muted small" style="margin-top: 12px; margin-bottom: 0;">Worked <b>{{ summary['hours'] }} h</b> this month · OT <b>{{ summary['ot_hours'] }} h</b>{% if pend %} · <a href="{{ url_for('emp.leave') }}" style="color:var(--brand-accent); font-weight:600;">{{ pend }} request(s) pending</a>{% endif %}</p>
+  </section>
 
-<section class="card">
-  <h3>Last 7 days</h3>
-  <ul class="rows">
-    {% for d, code, r in recent %}
-    <li>
-      <span class="d">{{ d.strftime('%a %d %b') }}</span>
-      <span>{{ chip(code) }}</span>
-      <span class="muted">{% if r and r['check_in'] %}{{ r['check_in']|hm }} – {{ r['check_out']|hm if r['check_out'] else 'Working' }}{% else %}{{ STATUS_LABELS.get(code,'') }}{% endif %}</span>
-      <span class="r">{% if r and r['work_hours'] %}{{ r['work_hours']|hrs }}{% endif %}{% if r and r['late'] %} <span class="late">late</span>{% endif %}</span>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+      <h3 style="margin:0;">Last 7 days</h3>
+      <a href="{{ url_for('emp.history') }}" class="muted small" style="color:var(--brand-accent); font-weight:600;">Full History &rarr;</a>
+    </div>
+    <ul class="rows">
+      {% for d, code, r in recent %}
+      <li>
+        <span class="d">{{ d.strftime('%a %d %b') }}</span>
+        <span>{{ chip(code) }}</span>
+        <span class="muted">{% if r and r['check_in'] %}{{ r['check_in']|hm }} – {{ r['check_out']|hm if r['check_out'] else 'Working' }}{% else %}{{ STATUS_LABELS.get(code,'') }}{% endif %}</span>
+        <span class="r">{% if r and r['work_hours'] %}{{ r['work_hours']|hrs }}{% endif %}{% if r and r['late'] %} <span class="late">late</span>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
   <!-- Attendance Notes & Remarks (Requirement #9) -->
   <section class="card" style="padding: 1.25rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 0.75rem;">
