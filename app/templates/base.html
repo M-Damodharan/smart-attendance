@@ -549,14 +549,16 @@
   </div>
 </div>
 
-<footer class="app-footer">
-  <div class="footer-wrap">
-    <p class="copyright-line">&copy; 2026 <strong>SBG (Sri Balaji Gears)</strong>. All rights reserved.</p>
-    <p class="developer-line">Designed &amp; Developed by <strong>Damodharan</strong> &bull; Full Stack Developer | Mobile Application</p>
-  </div>
-</footer>
 <!-- Real-Time Floating Pop Toast Notifications -->
 <div id="notif-toast-container" class="notif-toast-container" aria-live="polite" aria-atomic="true"></div>
+{% endif %}
+
+{% if request.endpoint != 'auth.login' %}
+<footer class="app-footer">
+  <div class="footer-wrap">
+    <p class="copyright-line">&copy; 2026 All Rights Reserved. | Designed &amp; Developed by <strong>Damodharan M.</strong> | Full Stack Developer</p>
+  </div>
+</footer>
 {% endif %}
 
 <script src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}"></script>
