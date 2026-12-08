@@ -1,5 +1,7 @@
 import os
 import json
+import gzip
+import base64
 import time
 import hashlib
 import shutil
@@ -288,13 +290,22 @@ def create_cloud_backup(
         (backup_id, now_ist, snapshot_data["created_by"], total_records, sha256_hash, file_size, reason)
     )
     try:
+        gz_bytes = gzip.compress(json_bytes, compresslevel=9)
+        stored_payload = "GZIP:" + base64.b64encode(gz_bytes).decode("ascii")
         db.execute(
             """
             INSERT OR REPLACE INTO cloud_backup_snapshots (backup_id, snapshot_json, created_at)
             VALUES (?, ?, ?)
             """,
-            (backup_id, json_str, now_ist)
+            (backup_id, stored_payload, now_ist)
         )
+        # Keep latest 15 compressed snapshots in Cloud DB to stay well within Free Tier ($0/lifetime)
+        db.execute("""
+            DELETE FROM cloud_backup_snapshots
+            WHERE backup_id NOT IN (
+                SELECT backup_id FROM cloud_backup_snapshots ORDER BY backup_id DESC LIMIT 15
+            )
+        """)
     except Exception as e:
         logger.warning(f"Could not store snapshot JSON in cloud_backup_snapshots: {e}")
     db.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('last_cloud_backup_ts', ?)", (now_ist,))
@@ -351,9 +362,14 @@ def get_or_reconstruct_snapshot(backup_id: str) -> Optional[str]:
             snap_row = None
 
         if snap_row and snap_row["snapshot_json"]:
+            raw_val = snap_row["snapshot_json"]
+            if raw_val.startswith("GZIP:"):
+                out_bytes = gzip.decompress(base64.b64decode(raw_val[5:]))
+            else:
+                out_bytes = raw_val.encode("utf-8")
             os.makedirs(s_dir, exist_ok=True)
             with open(filepath, "wb") as f:
-                f.write(snap_row["snapshot_json"].encode("utf-8"))
+                f.write(out_bytes)
             return filepath
 
         hist = db.execute(
