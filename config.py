@@ -33,11 +33,10 @@ def _resolve_secret_key():
     key = os.environ.get("SECRET_KEY")
     if key and key not in ("", "change-this-secret-in-production"):
         return key
-    if IS_VERCEL:
-        # Derive a stable secret key across Vercel serverless cold starts if SECRET_KEY env var is unset
-        import hashlib
-        seed = os.environ.get("TURSO_AUTH_TOKEN") or DEFAULT_TURSO_TOKEN
-        return hashlib.sha256(f"sbg-vercel-{seed}".encode("utf-8")).hexdigest()
+    if PRODUCTION and os.environ.get("TESTING") != "1":
+        raise RuntimeError(
+            "CRITICAL PRODUCTION CONFIG ERROR: SECRET_KEY environment variable must be set in production."
+        )
     key_file = os.path.join(BASE_DIR, "instance", ".secret_key")
     try:
         if os.path.exists(key_file):
@@ -54,13 +53,6 @@ def _resolve_secret_key():
         return secrets.token_hex(32)
 
 
-DEFAULT_TURSO_TOKEN = (
-    "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9."
-    "eyJhIjoicnciLCJpYXQiOjE3OTMwODYwOTcsImlkIjoiMDFhMTdjNDItNDEwMS03ZjA0LWE2OWUtODgyYTgyYjRiYTQ3Iiwia2lkIjoiOE5CcW9uNmNDMmZHR1ZMM2NLZ3FNd2pqZzd6NWJOaWFUTGRaei0tTlZXWSIsInJpZCI6IjI3OGU4NGU1LTliNmMtNDU5NC1hYjJkLTcxM2VlYjU5ZjZmZSJ9."
-    "dplC14DykiOUJ12lI07b6owuv3pdxGmyMRK_nedKJbSGXzcjePrXJtT6N-8c2U1yO7b3hcNclZ569nbkiMkiAA"
-)
-
-
 def _resolve_turso_token():
     tok = os.environ.get("TURSO_AUTH_TOKEN")
     if tok and tok.strip():
@@ -74,15 +66,17 @@ def _resolve_turso_token():
                     return t
         except Exception:
             pass
-    return DEFAULT_TURSO_TOKEN
+    return ""
 
 
 class Config:
     ENV_NAME = ENV
     PRODUCTION = PRODUCTION
     DEMO_DATA = os.environ.get("DEMO_DATA", "0" if PRODUCTION else "1") == "1"
-    PERMANENT_SESSION_LIFETIME = 90 * 24 * 3600     # persistent login for 90 days (3 months)
+    PERMANENT_SESSION_LIFETIME = int(os.environ.get("SESSION_MAX_AGE", 30 * 24 * 3600))
+    IDLE_SESSION_TIMEOUT = int(os.environ.get("IDLE_SESSION_TIMEOUT", 7 * 24 * 3600))
     SESSION_REFRESH_EACH_REQUEST = True             # automatically slide expiration on every user request
+    FIELD_ENCRYPTION_KEY = os.environ.get("FIELD_ENCRYPTION_KEY", "")
     BEHIND_PROXY = os.environ.get("BEHIND_PROXY", "1" if PRODUCTION else "0") == "1"
     _WRITABLE_DIR = "/tmp" if IS_VERCEL else os.path.join(BASE_DIR, "instance")
     LOG_FILE = os.environ.get("LOG_FILE", os.path.join(_WRITABLE_DIR, "app.log"))

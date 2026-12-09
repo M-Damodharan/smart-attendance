@@ -290,8 +290,10 @@ def create_cloud_backup(
         (backup_id, now_ist, snapshot_data["created_by"], total_records, sha256_hash, file_size, reason)
     )
     try:
+        from app.crypto_utils import encrypt_bytes
         gz_bytes = gzip.compress(json_bytes, compresslevel=9)
-        stored_payload = "GZIP:" + base64.b64encode(gz_bytes).decode("ascii")
+        enc_bytes = encrypt_bytes(gz_bytes)
+        stored_payload = "ENCGZ:" + base64.b64encode(enc_bytes).decode("ascii")
         db.execute(
             """
             INSERT OR REPLACE INTO cloud_backup_snapshots (backup_id, snapshot_json, created_at)
@@ -363,7 +365,11 @@ def get_or_reconstruct_snapshot(backup_id: str) -> Optional[str]:
 
         if snap_row and snap_row["snapshot_json"]:
             raw_val = snap_row["snapshot_json"]
-            if raw_val.startswith("GZIP:"):
+            if raw_val.startswith("ENCGZ:"):
+                from app.crypto_utils import decrypt_bytes
+                dec_gz = decrypt_bytes(base64.b64decode(raw_val[6:]))
+                out_bytes = gzip.decompress(dec_gz)
+            elif raw_val.startswith("GZIP:"):
                 out_bytes = gzip.decompress(base64.b64decode(raw_val[5:]))
             else:
                 out_bytes = raw_val.encode("utf-8")
@@ -679,8 +685,11 @@ def apply_staged_restore(
                 if table == "employees" and "password_hash" in cols:
                     pw_idx = cols.index("password_hash")
                     if vals[pw_idx] == "[PROTECTED_CREDENTIAL]":
+                        import secrets as _sec
                         from werkzeug.security import generate_password_hash
-                        vals[pw_idx] = generate_password_hash("damo12345")
+                        vals[pw_idx] = generate_password_hash(_sec.token_urlsafe(16))
+                        if "must_change_pw" in cols:
+                            vals[cols.index("must_change_pw")] = 1
                 db.execute(sql, tuple(vals))
                 restored_records += 1
 

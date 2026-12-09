@@ -640,14 +640,19 @@ def punch():
             late = is_late_punch
             perm_note = ""
 
-        db.execute(
-            "INSERT INTO attendance (emp_id, date, shift_id, check_in, in_lat, in_lng, in_dist, in_selfie, in_geo_ok, late, face_verified, face_similarity, auth_method, device_credential_id, remarks) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (user["id"], today_s, shift["id"], t.strftime("%Y-%m-%d %H:%M:%S"), geo["lat"], geo["lng"], geo["distance"],
-             selfie_name, 1 if geo["inside"] else 0, late, face_verified, round(face_sim, 4), auth_method, device_cred_id,
-             f"Permission: {perm['reason']}" if (is_late_punch and perm) else None))
-        audit("CHECK_IN", "attendance", user["id"], f"{t:%H:%M:%S} shift={shift['name']} dist={geo['distance']}m late={late}{perm_note} od={geo['od']} method={auth_method}")
-        db.commit()
+        try:
+            db.execute(
+                "INSERT INTO attendance (emp_id, date, shift_id, check_in, in_lat, in_lng, in_dist, in_selfie, in_geo_ok, late, face_verified, face_similarity, auth_method, device_credential_id, remarks) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (user["id"], today_s, shift["id"], t.strftime("%Y-%m-%d %H:%M:%S"), geo["lat"], geo["lng"], geo["distance"],
+                 selfie_name, 1 if geo["inside"] else 0, late, face_verified, round(face_sim, 4), auth_method, device_cred_id,
+                 f"Permission: {perm['reason']}" if (is_late_punch and perm) else None))
+            audit("CHECK_IN", "attendance", user["id"], f"{t:%H:%M:%S} shift={shift['name']} dist={geo['distance']}m late={late}{perm_note} od={geo['od']} method={auth_method}")
+            db.commit()
+        except Exception as ins_err:
+            if "UNIQUE" in str(ins_err).upper():
+                return _err("You have already checked in today.")
+            raise
         return jsonify(
             ok=True,
             message=f"Checked in for {shift['name']}" + (" — marked late" if late else perm_note),
@@ -816,6 +821,8 @@ def selfie(name):
 def add_comment():
     data = request.get_json(silent=True) or request.form
     entity_type = (data.get("entity_type") or "attendance").strip().lower()
+    if entity_type not in ("attendance", "leave", "od"):
+        return jsonify(ok=False, error="Unsupported entity type."), 400
     try:
         entity_id = int(data.get("entity_id", 0))
     except (TypeError, ValueError):
@@ -828,13 +835,16 @@ def add_comment():
         return jsonify(ok=False, error="Comment exceeds maximum length of 1000 characters."), 400
 
     db = get_db()
-    if entity_type == "attendance":
-        if entity_id > 0:
-            rec = db.execute("SELECT emp_id FROM attendance WHERE id=?", (entity_id,)).fetchone()
-            if not rec:
-                return jsonify(ok=False, error="Attendance record not found."), 404
-            if g.user["role"] != "hr" and rec["emp_id"] != g.user["id"]:
-                abort(403)
+    if entity_id > 0:
+        table_map = {"attendance": "attendance", "leave": "leaves", "od": "od_requests"}
+        tbl = table_map[entity_type]
+        rec = db.execute(f"SELECT emp_id FROM {tbl} WHERE id=?", (entity_id,)).fetchone()
+        if not rec:
+            return jsonify(ok=False, error="Record not found."), 404
+        if g.user["role"] != "hr" and rec["emp_id"] != g.user["id"]:
+            abort(403)
+    elif g.user["role"] != "hr":
+        abort(403)
 
     cur_time = db.execute("SELECT datetime('now', '+5 hours', '+30 minutes')").fetchone()[0]
     cursor = db.execute(
@@ -862,14 +872,19 @@ def add_comment():
 @login_required
 def get_comments(entity_type, entity_id):
     entity_type = entity_type.strip().lower()
+    if entity_type not in ("attendance", "leave", "od"):
+        return jsonify(ok=False, error="Unsupported entity type."), 400
     db = get_db()
-    if entity_type == "attendance":
-        if entity_id > 0:
-            rec = db.execute("SELECT emp_id FROM attendance WHERE id=?", (entity_id,)).fetchone()
-            if not rec:
-                return jsonify(ok=False, error="Attendance record not found."), 404
-            if g.user["role"] != "hr" and rec["emp_id"] != g.user["id"]:
-                abort(403)
+    if entity_id > 0:
+        table_map = {"attendance": "attendance", "leave": "leaves", "od": "od_requests"}
+        tbl = table_map[entity_type]
+        rec = db.execute(f"SELECT emp_id FROM {tbl} WHERE id=?", (entity_id,)).fetchone()
+        if not rec:
+            return jsonify(ok=False, error="Record not found."), 404
+        if g.user["role"] != "hr" and rec["emp_id"] != g.user["id"]:
+            abort(403)
+    elif g.user["role"] != "hr":
+        abort(403)
 
     rows = db.execute(
         "SELECT c.*, e.name author_name, e.emp_code author_code, e.role author_role "

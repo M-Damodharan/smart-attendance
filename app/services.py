@@ -754,9 +754,38 @@ def geocode_place_name(query: str):
     return None
 
 
+def _is_safe_maps_url(raw_url: str) -> bool:
+    """SSRF guard: allows only HTTPS/HTTP URLs pointing to public Google Maps / OpenStreetMap hosts."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+    try:
+        parsed = urlparse(raw_url)
+        if parsed.scheme not in ("http", "https"):
+            return False
+        host = (parsed.hostname or "").lower().strip(".")
+        if not host:
+            return False
+        allowed_hosts = {
+            "maps.google.com", "www.google.com", "google.com",
+            "maps.app.goo.gl", "goo.gl", "g.co",
+            "openstreetmap.org", "www.openstreetmap.org",
+        }
+        if not (host in allowed_hosts or host.endswith(".google.com") or host.endswith(".openstreetmap.org")):
+            return False
+        for info in socket.getaddrinfo(host, None):
+            ip_str = info[4][0]
+            ip_obj = ipaddress.ip_address(ip_str.split("%")[0])
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_reserved:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def coords_from_maps_link(link):
     """Accepts 'lat,lng' text, a full Google Maps URL, or a maps.app.goo.gl short link
-    (which is resolved by following the redirect), or a place name. Returns (lat, lng) or None."""
+    (which is resolved safely), or a place name. Returns (lat, lng) or None."""
     link = (link or "").strip()
     if not link:
         return None
@@ -764,28 +793,20 @@ def coords_from_maps_link(link):
     if direct:
         return direct
 
-    # Try following redirects for URLs (e.g. maps.app.goo.gl, goo.gl, bit.ly, etc.)
-    if link.lower().startswith(("http://", "https://")):
+    # Try following redirects ONLY for validated public map URLs (SSRF protection)
+    if link.lower().startswith(("http://", "https://")) and _is_safe_maps_url(link):
         try:
             import requests
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             }
-            resp = requests.get(link, headers=headers, allow_redirects=True, timeout=8)
-            resolved = coords_from_text(resp.url) or coords_from_text(resp.text)
+            resp = requests.get(link, headers=headers, allow_redirects=False, timeout=8)
+            loc = resp.headers.get("Location") or ""
+            if loc and _is_safe_maps_url(loc):
+                resp = requests.get(loc, headers=headers, allow_redirects=False, timeout=8)
+            resolved = coords_from_text(loc) or coords_from_text(resp.url) or coords_from_text(resp.text)
             if resolved:
                 return resolved
-        except Exception:
-            pass
-
-        try:
-            req = Request(link, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-            with urlopen(req, timeout=8) as r:
-                final = r.geturl()
-                body = r.read(400000).decode("utf-8", "ignore")
-                resolved = coords_from_text(final) or coords_from_text(body)
-                if resolved:
-                    return resolved
         except Exception:
             pass
 

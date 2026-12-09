@@ -351,7 +351,9 @@ def parse_template_angles(template_str) -> list:
     if not template_str:
         return []
     try:
-        data = json.loads(template_str)
+        from .crypto_utils import decrypt_value
+        raw_json = decrypt_value(template_str)
+        data = json.loads(raw_json)
         if isinstance(data, dict):
             vecs = []
             if "angles" in data and isinstance(data["angles"], dict):
@@ -699,10 +701,13 @@ def register_face_for_employee(db, emp_id: int, img_input, registered_by_id: int
         "algorithm": "sbg-dual-photo-adaptive-v3",
     })
 
+    from .crypto_utils import encrypt_value
+    encrypted_template = encrypt_value(template_payload)
+
     db.execute(
         "UPDATE employees SET face_registered=1, face_template=?, face_registered_at=?, "
         "face_registered_by=?, face_image=? WHERE id=?",
-        (template_payload, now_ts.strftime("%Y-%m-%d %H:%M:%S"), registered_by_id, face_filename, emp_id)
+        (encrypted_template, now_ts.strftime("%Y-%m-%d %H:%M:%S"), registered_by_id, face_filename, emp_id)
     )
 
     audit(

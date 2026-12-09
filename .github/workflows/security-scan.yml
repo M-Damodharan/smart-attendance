@@ -1,0 +1,52 @@
+name: Security & Secret Scan
+
+on:
+  push:
+    branches: [ main, security-hardening ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  secret-and-static-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Scan for hardcoded tokens, JWTs, and default passwords
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+
+          patterns = [
+              (r'eyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}', 'Hardcoded JWT/Turso token'),
+              (r'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY', 'Private key in repository'),
+              (r'ADMIN_PASSWORD\s*[:=]\s*["\']?(damo12345|admin123|123456)["\']?', 'Default admin password'),
+          ]
+          skip_dirs = {'.git', 'backups', 'instance', '__pycache__', 'android-sbg'}
+          hits = []
+          for p in pathlib.Path('.').rglob('*'):
+              if not p.is_file() or any(part in skip_dirs for part in p.parts):
+                  continue
+              if p.suffix not in {'.py', '.yml', '.yaml', '.env', '.json', '.sh', '.bat'}:
+                  continue
+              text = p.read_text(encoding='utf-8', errors='ignore')
+              for pat, label in patterns:
+                  if re.search(pat, text):
+                      hits.append(f"{p}: {label}")
+          if hits:
+              print("SECURITY SCAN FAILED:")
+              for h in hits:
+                  print(" -", h)
+              sys.exit(1)
+          print("Secret scan passed cleanly.")
+          PY
+
+      - name: Install dependencies & run security test suite
+        run: |
+          pip install -r requirements.txt
+          TESTING=1 python -m unittest tests/test_security_hardening.py tests/test_auth_session.py tests/test_user_page_permissions.py

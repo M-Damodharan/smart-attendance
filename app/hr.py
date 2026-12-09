@@ -306,13 +306,19 @@ def employee_form(eid=None):
 @hr_required
 @permission_required("hr_employees", "edit")
 def reset_password(eid):
+    import secrets
+    from .auth import clear_user_cache
     db = get_db()
     emp = db.execute("SELECT * FROM employees WHERE id=?", (eid,)).fetchone() or abort(404)
-    pw = "Welcome@123"
-    db.execute("UPDATE employees SET password_hash=?, must_change_pw=1 WHERE id=?", (generate_password_hash(pw), eid))
-    audit("PASSWORD_RESET", "employee", eid, emp["emp_code"])
+    pw = f"{secrets.token_urlsafe(9)}@A1"
+    db.execute(
+        "UPDATE employees SET password_hash=?, must_change_pw=1, session_version=COALESCE(session_version, 1) + 1 WHERE id=?",
+        (generate_password_hash(pw), eid)
+    )
+    clear_user_cache(eid)
+    audit("PASSWORD_RESET", "employee", eid, f"{emp['emp_code']} reset by HR; active sessions revoked")
     db.commit()
-    flash(f"Password for {emp['emp_code']} reset to {pw} (must change at next login).", "ok")
+    flash(f"Temporary password for {emp['emp_code']} reset to {pw} (must change at next login).", "ok")
     return redirect(url_for("hr.employee_form", eid=eid))
 
 
@@ -1686,13 +1692,23 @@ def create_snapshot_route():
 @hr_required
 @permission_required("hr_employees", "edit")
 def toggle_access(eid):
+    from .auth import clear_user_cache
+    from .permissions import is_admin_user
     db = get_db()
     emp = db.execute("SELECT * FROM employees WHERE id=?", (eid,)).fetchone() or abort(404)
     if emp["id"] == g.user["id"]:
         flash("You cannot revoke your own access.", "err")
+    elif emp["active"] and is_admin_user(emp):
+        flash("System Administrator account cannot be deactivated.", "err")
+    elif emp["active"] and emp["role"] == "hr" and db.execute("SELECT COUNT(*) FROM employees WHERE role='hr' AND active=1 AND id<>?", (eid,)).fetchone()[0] == 0:
+        flash("Cannot revoke access of the last active HR user.", "err")
     else:
         new = 0 if emp["active"] else 1
-        db.execute("UPDATE employees SET active=? WHERE id=?", (new, eid))
+        if new == 0:
+            db.execute("UPDATE employees SET active=0, session_version=COALESCE(session_version, 1) + 1 WHERE id=?", (eid,))
+        else:
+            db.execute("UPDATE employees SET active=1 WHERE id=?", (eid,))
+        clear_user_cache(eid)
         audit("ACCESS_GRANTED" if new else "ACCESS_REVOKED", "employee", eid, emp["emp_code"])
         db.commit()
         flash(f"Access {'granted to' if new else 'revoked for'} {emp['emp_code']}.", "ok")
@@ -2632,8 +2648,11 @@ def payroll_setup():
                 deduction = float(request.form.get(f"deduction_{eid}") or 0.0)
                 pay_mode = request.form.get(f"pay_mode_{eid}", "Bank Transfer").strip()
                 bank_name = request.form.get(f"bank_name_{eid}", "").strip()
-                account_no = request.form.get(f"account_no_{eid}", "").strip()
-                ifsc_code = request.form.get(f"ifsc_code_{eid}", "").strip()
+                from .crypto_utils import encrypt_value
+                account_no_raw = request.form.get(f"account_no_{eid}", "").strip()
+                ifsc_code_raw = request.form.get(f"ifsc_code_{eid}", "").strip()
+                account_no = encrypt_value(account_no_raw) if account_no_raw else ""
+                ifsc_code = encrypt_value(ifsc_code_raw) if ifsc_code_raw else ""
 
                 db.execute("""
                     INSERT INTO employee_salary_profiles
@@ -2680,7 +2699,15 @@ def payroll_setup():
         ORDER BY e.emp_code
     """).fetchall()
 
-    return render_template("hr/payroll_setup.html", profiles=profiles)
+    from .crypto_utils import decrypt_value
+    profiles_out = []
+    for pr in profiles:
+        pd = dict(pr)
+        pd["account_no"] = decrypt_value(pd.get("account_no")) or ""
+        pd["ifsc_code"] = decrypt_value(pd.get("ifsc_code")) or ""
+        profiles_out.append(pd)
+
+    return render_template("hr/payroll_setup.html", profiles=profiles_out)
 
 
 @bp.route("/payroll/calculate", methods=["GET", "POST"])
@@ -2944,6 +2971,7 @@ def payroll_export():
         "Gross Salary", "Net Salary", "Status", "Payment Mode", "Bank Name", "Account No", "IFSC",
         "Approved By", "Approved At"
     ])
+    from .crypto_utils import decrypt_value, mask_account_no
     for r in rows:
         writer.writerow([
             r["month"], r["emp_code"], r["emp_name"], r["department"], r["designation"],
@@ -2953,9 +2981,12 @@ def payroll_export():
             r["ot_hours"], r["ot_pay"], r["late_count"], r["unpaid_leave_deduction"],
             r["other_deductions"], r["bonus_allowance"], r["gross_salary"], r["net_salary"],
             r["status"], r["payment_mode"] or "Bank Transfer", r["bank_name"] or "-",
-            r["account_no"] or "-", r["ifsc_code"] or "-",
+            mask_account_no(r["account_no"]) or "-", decrypt_value(r["ifsc_code"]) or "-",
             r["approved_by_name"] or "-", r["approved_at"] or "-"
         ])
+
+    audit("PAYROLL_EXPORT", "monthly_payroll", month_param, f"Exported {len(rows)} payroll rows")
+    db.commit()
 
     buf.seek(0)
     filename = f"sbg_payroll_{month_param}.csv"

@@ -90,10 +90,28 @@ def load_user():
         return
     uid = session.get("uid")
     if uid:
+        now_ts = int(time.time())
+        idle_limit = int(current_app.config.get("IDLE_SESSION_TIMEOUT", 7 * 24 * 3600))
+        abs_limit = int(current_app.config.get("PERMANENT_SESSION_LIFETIME", 30 * 24 * 3600))
+        last_seen = session.get("last_seen")
+        login_at = session.get("login_at")
+        if last_seen and (now_ts - int(last_seen)) > idle_limit:
+            session.clear()
+            return
+        if login_at and (now_ts - int(login_at)) > abs_limit:
+            session.clear()
+            return
+        session["last_seen"] = now_ts
+
         if not session.permanent:
             session.permanent = True
         cached_u = get_cached_user(uid, ttl=30.0)
         if cached_u:
+            sv = session.get("sv")
+            if sv is not None and int(cached_u.get("session_version", 1)) != int(sv):
+                clear_user_cache(uid)
+                session.clear()
+                return
             g.user = cached_u
             return
 
@@ -141,6 +159,11 @@ def load_user():
                 u_dict["custom_colors"] = None
 
             set_cached_user(uid, u_dict)
+            sv = session.get("sv")
+            if sv is not None and int(u_dict.get("session_version", 1)) != int(sv):
+                clear_user_cache(uid)
+                session.clear()
+                return
             g.user = u_dict
         else:
             session.clear()
@@ -235,26 +258,32 @@ def login(login_type=None):
         raw_code = request.form.get("emp_code", "").strip()
         code = raw_code.upper()
         pw = request.form.get("password", "")
-        ip = request.remote_addr
+        ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+        ua = (request.headers.get("User-Agent") or "")[:160]
         key = f"{code}|{ip}"
+        ip_key = f"IP|{ip}"
         db = get_db()
 
-        # 1. Early Brute-Force Lockout Defense: Immediately reject locked accounts/IPs before processing credentials
+        # 1. Early Brute-Force Lockout Defense: Account+IP and IP-wide rate limits
+        lock_duration = current_app.config.get("LOGIN_LOCK_SECONDS", 300)
+        max_attempts = current_app.config.get("MAX_LOGIN_ATTEMPTS", 5)
         lock_row = db.execute("SELECT count, first_ts FROM login_attempts WHERE key=?", (key,)).fetchone()
-        if lock_row and not current_app.config.get("TESTING"):
-            lock_cnt, lock_first = lock_row["count"], lock_row["first_ts"]
-            lock_duration = current_app.config.get("LOGIN_LOCK_SECONDS", 300)
-            if time.time() - lock_first <= lock_duration:
-                if lock_cnt >= current_app.config.get("MAX_LOGIN_ATTEMPTS", 5):
-                    audit("LOGIN_LOCKED_EARLY", "employee", None, f"Immediate block for locked key {code} from IP {ip}")
-                    flash("Too many failed attempts. Try again in a few minutes.", "err")
-                    return render_template("login.html", active_type=login_type_post or "employee"), 429
-            else:
-                try:
-                    db.execute("DELETE FROM login_attempts WHERE key=?", (key,))
-                    db.commit()
-                except Exception:
-                    pass
+        ip_row = db.execute("SELECT count, first_ts FROM login_attempts WHERE key=?", (ip_key,)).fetchone()
+        if not current_app.config.get("TESTING"):
+            for r_chk, r_limit, r_name in ((lock_row, max_attempts, key), (ip_row, max_attempts * 4, ip_key)):
+                if r_chk:
+                    if time.time() - r_chk["first_ts"] <= lock_duration:
+                        if r_chk["count"] >= r_limit:
+                            audit("LOGIN_LOCKED_EARLY", "employee", None, f"Blocked {code} from IP {ip} ({r_name})")
+                            db.commit()
+                            flash("Too many failed attempts. Try again in a few minutes.", "err")
+                            return render_template("login.html", active_type=login_type_post or "employee"), 429
+                    else:
+                        try:
+                            db.execute("DELETE FROM login_attempts WHERE key=?", (r_name,))
+                            db.commit()
+                        except Exception:
+                            pass
 
         # Strict match by employee code or registered email, including category info
         u = db.execute(
@@ -356,18 +385,30 @@ def login(login_type=None):
                     db.commit()
                 except Exception:
                     pass
-            existing_csrf = session.get("csrf")
+            u_dict = dict(u)
+            # Enforce MFA if enabled on HR/Admin account
+            if u_dict.get("mfa_enabled") and u_dict.get("totp_secret"):
+                session.clear()
+                session["mfa_pending_uid"] = u["id"]
+                session["mfa_login_type"] = login_type_post
+                session["mfa_next"] = request.args.get("next", "")
+                session["csrf"] = secrets.token_hex(16)
+                return redirect(url_for("auth.mfa_verify"))
+
             session.clear()
             session.permanent = True
+            now_ts = int(time.time())
             session["uid"], session["name"], session["role"] = u["id"], u["name"], u["role"]
+            session["sv"] = int(u_dict.get("session_version", 1))
+            session["login_at"] = now_ts
+            session["last_seen"] = now_ts
             session["login_type"] = login_type_post
             session["category"] = cat_code
-            session["csrf"] = existing_csrf or secrets.token_hex(16)
-            u_dict = dict(u)
+            session["csrf"] = secrets.token_hex(16)
             if not u_dict.get("category_name"):
                 u_dict["category_name"] = "Staff" if u_dict.get("role") == "hr" else "Employees"
             set_cached_user(u["id"], u_dict)
-            audit("LOGIN", "employee", u["id"], actor=u, details=f"login_type={login_type_post}")
+            audit("LOGIN", "employee", u["id"], actor=u, details=f"login_type={login_type_post} ip={ip} ua={ua}")
             if current_app.config.get("TESTING"):
                 get_db().commit()
 
@@ -402,8 +443,17 @@ def login(login_type=None):
 
         db.execute("INSERT INTO login_attempts (key, count, first_ts) VALUES (?,?,?) "
                    "ON CONFLICT(key) DO UPDATE SET count=?, first_ts=?", (key, cnt + 1, first, cnt + 1, first))
-        audit("LOGIN_FAILED", "employee", u["id"] if u else None, f"Failed login for {code} from IP {ip}")
+        # Also increment IP-level attempt counter
+        ip_cnt_row = db.execute("SELECT count, first_ts FROM login_attempts WHERE key=?", (ip_key,)).fetchone()
+        ip_cnt, ip_first = (ip_cnt_row["count"], ip_cnt_row["first_ts"]) if ip_cnt_row else (0, time.time())
+        if time.time() - ip_first > current_app.config["LOGIN_LOCK_SECONDS"]:
+            ip_cnt, ip_first = 0, time.time()
+        db.execute("INSERT INTO login_attempts (key, count, first_ts) VALUES (?,?,?) "
+                   "ON CONFLICT(key) DO UPDATE SET count=?, first_ts=?", (ip_key, ip_cnt + 1, ip_first, ip_cnt + 1, ip_first))
+        audit("LOGIN_FAILED", "employee", u["id"] if u else None, f"Failed login for {code} from IP {ip} ua={ua}")
         db.commit()
+        if not current_app.config.get("TESTING") and cnt >= 2:
+            time.sleep(min(0.5 * (cnt - 1), 2.5))
         flash("Invalid employee code or password.", "err")
         return render_template("login.html", active_type=active_type)
 
@@ -459,10 +509,12 @@ def change_password():
             flash("Choose a password different from the current one.", "err")
         else:
             db = get_db()
-            db.execute("UPDATE employees SET password_hash=?, must_change_pw=0 WHERE id=?",
-                       (generate_password_hash(new), g.user["id"]))
+            new_sv = int(g.user.get("session_version", 1)) + 1
+            db.execute("UPDATE employees SET password_hash=?, must_change_pw=0, session_version=? WHERE id=?",
+                       (generate_password_hash(new), new_sv, g.user["id"]))
+            session["sv"] = new_sv
             clear_user_cache(g.user["id"])
-            audit("PASSWORD_CHANGE", "employee", g.user["id"], f"{g.user['emp_code']} ({g.user['role']})")
+            audit("PASSWORD_CHANGE", "employee", g.user["id"], f"{g.user['emp_code']} ({g.user['role']}) - all other sessions revoked")
             db.commit()
             is_first = session.pop("first_time_login", False) or g.user.get("must_change_pw")
             flash("Password updated successfully.", "ok")
@@ -672,4 +724,226 @@ def update_profile():
         return jsonify(ok=True, message="Profile contact information updated successfully.")
     flash("Profile contact information updated successfully.", "ok")
     return redirect(request.referrer or url_for("auth.index"))
+
+
+@bp.post("/logout-all")
+@login_required
+def logout_all_devices():
+    """Revokes all active sessions across all browsers/devices by incrementing session_version."""
+    db = get_db()
+    uid = g.user["id"]
+    db.execute("UPDATE employees SET session_version = COALESCE(session_version, 1) + 1 WHERE id=?", (uid,))
+    audit("LOGOUT_ALL_DEVICES", "employee", uid, f"{g.user['emp_code']} revoked all active sessions")
+    db.commit()
+    clear_user_cache(uid)
+    return logout()
+
+
+@bp.route("/setup-admin", methods=["GET", "POST"])
+def setup_admin():
+    """Secure first-time HR Administrator bootstrap (disabled automatically once any HR account exists)."""
+    db = get_db()
+    hr_count = db.execute("SELECT COUNT(*) FROM employees WHERE role='hr'").fetchone()[0]
+    if hr_count > 0:
+        abort(404)
+
+    if request.method == "POST":
+        code = (request.form.get("emp_code") or "HR001").strip().upper()
+        name = (request.form.get("name") or "HR Admin").strip()
+        pw = request.form.get("password") or ""
+        pw2 = request.form.get("confirm") or ""
+        from .crypto_utils import validate_password_strength
+        ok, msg = validate_password_strength(pw)
+        if not ok:
+            flash(msg, "err")
+        elif pw != pw2:
+            flash("Passwords do not match.", "err")
+        else:
+            from .db import create_admin
+            create_admin(db, code, name, pw)
+            db.execute("UPDATE employees SET must_change_pw=0 WHERE emp_code=?", (code,))
+            audit("FIRST_ADMIN_CREATED", "employee", None, f"Initial HR account {code} created")
+            db.commit()
+            flash(f"Administrator account {code} created. Please sign in.", "ok")
+            return redirect(url_for("auth.login", login_type="staff"))
+
+    return (
+        "<!doctype html><html><head><title>SBG Initial HR Setup</title></head><body style='font-family:sans-serif;max-width:440px;margin:60px auto;padding:20px;'>"
+        "<h2>SBG Initial HR Administrator Setup</h2>"
+        "<form method='POST'>"
+        f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
+        "<p><label>Admin Code<br><input name='emp_code' value='HR001' required style='width:100%;padding:8px;'></label></p>"
+        "<p><label>Full Name<br><input name='name' value='HR Admin' required style='width:100%;padding:8px;'></label></p>"
+        "<p><label>Strong Password<br><input type='password' name='password' required style='width:100%;padding:8px;'></label></p>"
+        "<p><label>Confirm Password<br><input type='password' name='confirm' required style='width:100%;padding:8px;'></label></p>"
+        "<button type='submit' style='padding:10px 18px;'>Create Administrator</button>"
+        "</form></body></html>"
+    )
+
+
+@bp.route("/mfa/setup", methods=["GET", "POST"])
+@hr_required
+def mfa_setup():
+    """Enables or disables RFC 6238 TOTP MFA for HR and Administrator accounts."""
+    from .crypto_utils import decrypt_value, encrypt_value, generate_totp_secret, get_totp_uri, verify_totp_code
+    db = get_db()
+    if request.method == "POST":
+        action = request.form.get("action", "enable")
+        if action == "disable":
+            db.execute("UPDATE employees SET mfa_enabled=0, totp_secret=NULL WHERE id=?", (g.user["id"],))
+            audit("MFA_DISABLED", "employee", g.user["id"], g.user["emp_code"])
+            db.commit()
+            clear_user_cache(g.user["id"])
+            session.pop("mfa_setup_secret", None)
+            if request.is_json:
+                return jsonify(ok=True, mfa_enabled=False)
+            flash("Two-Factor Authentication (MFA) disabled.", "ok")
+            return redirect(url_for("hr.settings"))
+
+        code = (request.form.get("code") or (request.get_json(silent=True) or {}).get("code") or "").strip()
+        pending_sec = session.get("mfa_setup_secret") or decrypt_value(g.user.get("totp_secret"))
+        if not pending_sec or not verify_totp_code(pending_sec, code):
+            if request.is_json:
+                return jsonify(ok=False, error="Invalid 6-digit authenticator code."), 400
+            flash("Invalid 6-digit authenticator code.", "err")
+        else:
+            db.execute(
+                "UPDATE employees SET mfa_enabled=1, totp_secret=? WHERE id=?",
+                (encrypt_value(pending_sec), g.user["id"])
+            )
+            audit("MFA_ENABLED", "employee", g.user["id"], g.user["emp_code"])
+            db.commit()
+            clear_user_cache(g.user["id"])
+            session.pop("mfa_setup_secret", None)
+            if request.is_json:
+                return jsonify(ok=True, mfa_enabled=True)
+            flash("Two-Factor Authentication (MFA) enabled successfully.", "ok")
+            return redirect(url_for("hr.settings"))
+
+    secret_b32 = session.get("mfa_setup_secret")
+    if not secret_b32:
+        secret_b32 = generate_totp_secret()
+        session["mfa_setup_secret"] = secret_b32
+    uri = get_totp_uri(secret_b32, g.user["emp_code"])
+    if request.is_json:
+        return jsonify(ok=True, secret=secret_b32, otpauth_uri=uri, mfa_enabled=bool(g.user.get("mfa_enabled")))
+    return (
+        "<!doctype html><html><head><title>HR MFA Setup · SBG</title></head><body style='font-family:sans-serif;max-width:480px;margin:48px auto;padding:20px;'>"
+        "<h2>HR Two-Factor Authentication (TOTP MFA)</h2>"
+        f"<p>Account: <b>{g.user['emp_code']}</b> | Status: <b>{'Enabled' if g.user.get('mfa_enabled') else 'Disabled'}</b></p>"
+        f"<p>Authenticator Secret Key: <code style='font-size:1.1em;padding:4px 8px;background:#f1f5f9;'>{secret_b32}</code></p>"
+        "<form method='POST'>"
+        f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
+        "<p><label>Enter 6-digit Authenticator Code<br><input name='code' maxlength='6' required style='width:100%;padding:8px;'></label></p>"
+        "<button type='submit' name='action' value='enable' style='padding:10px 18px;'>Verify & Enable MFA</button> "
+        "<button type='submit' name='action' value='disable' formnovalidate style='padding:10px 14px;'>Disable MFA</button>"
+        "</form></body></html>"
+    )
+
+
+@bp.route("/mfa/verify", methods=["GET", "POST"])
+def mfa_verify():
+    """Completes HR/Admin login after verifying 6-digit TOTP code."""
+    pending_uid = session.get("mfa_pending_uid")
+    if not pending_uid:
+        return redirect(url_for("auth.login"))
+    db = get_db()
+    u = db.execute(
+        "SELECT e.*, c.code category_code, c.name category_name FROM employees e "
+        "LEFT JOIN employee_categories c ON c.id=e.category_id WHERE e.id=? AND e.active=1",
+        (pending_uid,)
+    ).fetchone()
+    if not u:
+        session.clear()
+        return redirect(url_for("auth.login"))
+
+    if request.method == "POST":
+        from .crypto_utils import decrypt_value, verify_totp_code
+        code = (request.form.get("code") or (request.get_json(silent=True) or {}).get("code") or "").strip()
+        secret_b32 = decrypt_value(u["totp_secret"])
+        if verify_totp_code(secret_b32, code):
+            login_type_post = session.get("mfa_login_type") or "staff"
+            nxt = session.get("mfa_next") or ""
+            session.clear()
+            session.permanent = True
+            now_ts = int(time.time())
+            session["uid"], session["name"], session["role"] = u["id"], u["name"], u["role"]
+            session["sv"] = int(dict(u).get("session_version", 1))
+            session["login_at"] = now_ts
+            session["last_seen"] = now_ts
+            session["login_type"] = login_type_post
+            session["category"] = (u["category_code"] or "").upper()
+            session["csrf"] = secrets.token_hex(16)
+            audit("LOGIN_MFA_VERIFIED", "employee", u["id"], actor=u, details=f"ip={request.remote_addr}")
+            db.commit()
+            if nxt and nxt.startswith("/") and not nxt.startswith("//"):
+                return redirect(nxt)
+            return redirect(url_for("hr.dashboard" if u["role"] == "hr" else "emp.dashboard"))
+        audit("MFA_FAILED", "employee", u["id"], f"Invalid MFA code for {u['emp_code']}")
+        db.commit()
+        flash("Invalid 6-digit MFA code.", "err")
+        return (
+            "<!doctype html><html><head><title>Verify MFA · SBG</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
+            "<h2>Two-Factor Verification Required</h2><p style='color:#dc2626;'>Invalid 6-digit MFA code.</p>"
+            "<form method='POST'>"
+            f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
+            "<p><input name='code' maxlength='6' placeholder='6-digit code' required style='width:100%;padding:8px;'></p>"
+            "<button type='submit' style='padding:10px 18px;'>Verify</button></form></body></html>"
+        ), 401
+
+    return (
+        "<!doctype html><html><head><title>Verify MFA · SBG</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
+        "<h2>Two-Factor Verification Required</h2>"
+        "<form method='POST'>"
+        f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
+        "<p><input name='code' maxlength='6' placeholder='6-digit code' required style='width:100%;padding:8px;'></p>"
+        "<button type='submit' style='padding:10px 18px;'>Verify</button></form></body></html>"
+    )
+
+
+@bp.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password_token(token):
+    """Single-use, expiring token password reset endpoint."""
+    import hashlib
+    token_hash = hashlib.sha256((token or "").encode("utf-8")).hexdigest()
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM password_reset_tokens WHERE token_hash=? AND used=0",
+        (token_hash,)
+    ).fetchone()
+    now_ts = int(time.time())
+    if not row or int(row["expires_at"]) < now_ts:
+        return ("Invalid or expired password reset link.", 400)
+
+    if request.method == "POST":
+        new = request.form.get("password") or ""
+        new2 = request.form.get("confirm") or ""
+        from .crypto_utils import validate_password_strength
+        ok, msg = validate_password_strength(new)
+        if not ok:
+            return (f"Password rejected: {msg}", 400)
+        if new != new2:
+            return ("Passwords do not match.", 400)
+
+        db.execute(
+            "UPDATE employees SET password_hash=?, must_change_pw=0, session_version=COALESCE(session_version, 1) + 1 WHERE id=?",
+            (generate_password_hash(new), row["emp_id"])
+        )
+        db.execute("UPDATE password_reset_tokens SET used=1 WHERE id=?", (row["id"],))
+        clear_user_cache(row["emp_id"])
+        audit("PASSWORD_RESET_TOKEN_USED", "employee", row["emp_id"], "Single-use reset token consumed; sessions revoked")
+        db.commit()
+        flash("Password reset successfully. Please sign in with your new password.", "ok")
+        return redirect(url_for("auth.login"))
+
+    return (
+        "<!doctype html><html><head><title>Reset Password · SBG</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
+        "<h2>Set New Password</h2>"
+        "<form method='POST'>"
+        f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
+        "<p><label>New Password<br><input type='password' name='password' required style='width:100%;padding:8px;'></label></p>"
+        "<p><label>Confirm Password<br><input type='password' name='confirm' required style='width:100%;padding:8px;'></label></p>"
+        "<button type='submit' style='padding:10px 18px;'>Reset Password</button></form></body></html>"
+    )
+
 

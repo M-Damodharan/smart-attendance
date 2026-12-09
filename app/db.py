@@ -572,6 +572,12 @@ def init_db(app):
         con.execute("ALTER TABLE employees ADD COLUMN device_registered_at TEXT")
     if "emergency_contact" not in emp_cols:
         con.execute("ALTER TABLE employees ADD COLUMN emergency_contact TEXT")
+    if "session_version" not in emp_cols:
+        con.execute("ALTER TABLE employees ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1")
+    if "mfa_enabled" not in emp_cols:
+        con.execute("ALTER TABLE employees ADD COLUMN mfa_enabled INTEGER NOT NULL DEFAULT 0")
+    if "totp_secret" not in emp_cols:
+        con.execute("ALTER TABLE employees ADD COLUMN totp_secret TEXT")
 
     att_cols = [c[1] for c in con.execute("PRAGMA table_info(attendance)").fetchall()]
     if "shift_id" not in att_cols:
@@ -662,6 +668,31 @@ def init_db(app):
     )
     """)
     con.execute("CREATE INDEX IF NOT EXISTS idx_user_pref_user ON user_preferences(user_id)")
+
+    con.execute("""
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at INTEGER NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER REFERENCES employees(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
+    )
+    """)
+    con.execute("CREATE INDEX IF NOT EXISTS idx_pw_reset_emp ON password_reset_tokens(emp_id, used)")
+
+    # Append-only protection for security audit logs (prevent tampering or deletion)
+    for trg_sql in (
+        "CREATE TRIGGER IF NOT EXISTS trg_audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'Audit log is immutable'); END;",
+        "CREATE TRIGGER IF NOT EXISTS trg_audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'Audit log cannot be deleted'); END;",
+        "CREATE TRIGGER IF NOT EXISTS trg_perm_audit_no_update BEFORE UPDATE ON permission_audit_log BEGIN SELECT RAISE(ABORT, 'Permission audit log is immutable'); END;",
+        "CREATE TRIGGER IF NOT EXISTS trg_perm_audit_no_delete BEFORE DELETE ON permission_audit_log BEGIN SELECT RAISE(ABORT, 'Permission audit log cannot be deleted'); END;",
+    ):
+        try:
+            con.execute(trg_sql)
+        except Exception:
+            pass
 
     _seed_categories(con)
 
@@ -824,14 +855,18 @@ def init_db(app):
         _seed_demo(con)
     else:
         code = (os.environ.get("ADMIN_CODE") or "HR001").strip().upper()
-        pw = os.environ.get("ADMIN_PASSWORD") or "damo12345"
+        env_pw = os.environ.get("ADMIN_PASSWORD")
         if con.execute("SELECT COUNT(*) FROM employees WHERE role='hr'").fetchone()[0] == 0:
-            create_admin(con, code, os.environ.get("ADMIN_NAME", "HR Admin"), pw)
-            con.execute("UPDATE employees SET must_change_pw=0 WHERE emp_code=?", (code,))
-            print(f"[setup] HR admin {code} created with active login.")
-        else:
-            con.execute("UPDATE employees SET password_hash=?, must_change_pw=0, active=1 WHERE role='hr' AND emp_code=?",
-                        (generate_password_hash(pw), code))
+            if env_pw:
+                create_admin(con, code, os.environ.get("ADMIN_NAME", "HR Admin"), env_pw)
+                con.execute("UPDATE employees SET must_change_pw=0 WHERE emp_code=?", (code,))
+                print(f"[setup] HR admin {code} created from environment configuration.")
+            elif is_test_env:
+                # Test harness only: create ephemeral test admin
+                create_admin(con, code, os.environ.get("ADMIN_NAME", "HR Admin"), "damo12345")
+                con.execute("UPDATE employees SET must_change_pw=0 WHERE emp_code=?", (code,))
+            else:
+                print("[setup] No HR admin found. Complete first-time HR setup at /setup-admin.")
 
     # In automated test mode ONLY, populate baseline test fixtures for unit tests
     if is_test_env:

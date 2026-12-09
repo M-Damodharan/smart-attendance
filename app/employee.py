@@ -547,7 +547,14 @@ def my_payslip(payroll_id):
         flash("Salary slip not found or access restricted.", "err")
         return redirect(url_for("emp.my_salary"))
 
-    return render_template("hr/payslip.html", p=rec)
+    from .crypto_utils import decrypt_value, mask_account_no
+    rec_dict = dict(rec)
+    if rec_dict.get("account_no"):
+        rec_dict["account_no"] = mask_account_no(rec_dict["account_no"])
+    if rec_dict.get("ifsc_code"):
+        rec_dict["ifsc_code"] = decrypt_value(rec_dict["ifsc_code"])
+
+    return render_template("hr/payslip.html", p=rec_dict)
 
 
 # ------------------------------------------------------------------ my sunday duty
