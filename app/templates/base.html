@@ -540,15 +540,15 @@
       <form id="profile-update-form" onsubmit="handleProfileUpdate(event)">
         <div class="form-group" style="margin-bottom:0.9rem">
           <label for="prof_phone" style="display:block;font-size:0.84rem;margin-bottom:4px;font-weight:600">Mobile Phone Number</label>
-          <input type="tel" id="prof_phone" name="phone" value="{{ g.user['phone'] or '' }}" placeholder="e.g. 9876543210" style="width:100%">
+          <input type="tel" id="prof_phone" name="phone" value="{{ g.user['phone'] or '' }}" style="width:100%">
         </div>
         <div class="form-group" style="margin-bottom:0.9rem">
           <label for="prof_email" style="display:block;font-size:0.84rem;margin-bottom:4px;font-weight:600">Email Address</label>
-          <input type="email" id="prof_email" name="email" value="{{ g.user['email'] or '' }}" placeholder="e.g. employee@sribalajigears.com" style="width:100%">
+          <input type="email" id="prof_email" name="email" value="{{ g.user['email'] or '' }}" style="width:100%">
         </div>
         <div class="form-group" style="margin-bottom:1.1rem">
           <label for="prof_emergency" style="display:block;font-size:0.84rem;margin-bottom:4px;font-weight:600">Emergency Contact Number</label>
-          <input type="tel" id="prof_emergency" name="emergency_contact" value="{{ g.user['emergency_contact'] or '' }}" placeholder="e.g. 9123456780" style="width:100%">
+          <input type="tel" id="prof_emergency" name="emergency_contact" value="{{ g.user['emergency_contact'] or '' }}" style="width:100%">
         </div>
         <div id="profile-update-status" style="margin-bottom:1rem;font-size:0.84rem;display:none"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
