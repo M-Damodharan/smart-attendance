@@ -344,10 +344,12 @@ def webauthn_punch_challenge():
 @employee_required
 def webauthn_status():
     db = get_db()
-    cred_count = db.execute("SELECT COUNT(*) FROM webauthn_credentials WHERE emp_id=?", (g.user["id"],)).fetchone()[0]
+    rows = db.execute("SELECT credential_id FROM webauthn_credentials WHERE emp_id=?", (g.user["id"],)).fetchall()
+    credential_ids = [r["credential_id"] for r in rows]
     return jsonify(
         ok=True,
-        device_registered=bool(g.user.get("device_registered") or cred_count > 0),
+        device_registered=bool(g.user.get("device_registered") or len(credential_ids) > 0),
+        credential_ids=credential_ids,
         device_name=g.user.get("device_name") or "Mobile Phone Face ID",
         device_registered_at=g.user.get("device_registered_at")
     )
@@ -561,11 +563,10 @@ def punch():
         face_sim = 1.0
         device_cred_id = webauthn_assertion.get("id") or (cred_info.get("credential_id") if cred_info else None)
     else:
-        # Biometric authentication is strictly required: Reject password, PIN, pattern, or unauthenticated punches
-        if not current_app.config.get("TESTING", False):
-            return _err("Biometric authentication required. Attendance punching must be verified via phone fingerprint or face unlock. Passwords, PINs, and patterns are strictly disabled.", 403)
+        # Live Camera Liveness & Face Verification fallback (used when phone WebAuthn / AndroidBiometricBridge is unavailable)
+        if not d.get("token") or not d.get("frames"):
+            return _err("Biometric authentication required. Attendance punching must be verified via phone fingerprint, face unlock, or live camera face liveness. Passwords, PINs, and patterns are strictly disabled.", 403)
 
-        # Legacy/Fallback Liveness & Face Verification (Testing mock mode only)
         ch = db.execute("SELECT * FROM challenges WHERE token=? AND emp_id=?", (d.get("token"), user["id"])).fetchone()
         if not ch or ch["used"] or time.time() - ch["created_at"] > current_app.config["CHALLENGE_TTL_S"]:
             return _err("Liveness check expired. Please try again.")

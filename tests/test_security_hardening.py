@@ -209,6 +209,106 @@ class TestSecurityHardening(unittest.TestCase):
                 with self.assertRaises(Exception):
                     db.execute("DELETE FROM audit_log WHERE id=?", (row["id"],))
 
+    def test_09_android_and_live_liveness_punch(self):
+        import base64
+        from io import BytesIO
+        from PIL import Image, ImageDraw
+        from app.api import d2s, get_department_office, today
+
+        def _make_img(base_val):
+            im = Image.new("RGB", (160, 160), (base_val, base_val, base_val))
+            dr = ImageDraw.Draw(im)
+            # Draw high-contrast pattern so image quality & motion checks behave like a real camera frame
+            for i in range(0, 160, 20):
+                dr.rectangle([i, i, i + 12, i + 12], fill=(255 - base_val, (base_val + 60) % 255, (base_val + 120) % 255))
+            buf = BytesIO()
+            im.save(buf, format="JPEG")
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+        c1 = self.app.test_client()
+        self._login_as(c1, "EMP001")
+
+        # Simulate iPhone Face ID credential already bound to EMP001
+        with self.app.app_context():
+            db = get_db()
+            u1 = db.execute("SELECT * FROM employees WHERE emp_code='EMP001'").fetchone()
+            db.execute("DELETE FROM webauthn_credentials WHERE emp_id=?", (u1["id"],))
+            db.execute(
+                "INSERT INTO webauthn_credentials (emp_id, credential_id, public_key, sign_count, device_name) VALUES (?, ?, ?, 0, ?)",
+                (u1["id"], "iphone-cred-001", "pk-iphone", "iPhone (Face ID)")
+            )
+            db.execute("UPDATE employees SET device_registered=1, device_name='iPhone (Face ID)' WHERE id=?", (u1["id"],))
+            db.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('require_face_match', '0')")
+            db.execute("DELETE FROM attendance WHERE emp_id=? AND date=?", (u1["id"], d2s(today())))
+            db.commit()
+            off = get_department_office(db, u1)
+            test_lat = float(off["lat"]) if off else 12.7409
+            test_lng = float(off["lng"]) if off else 77.8253
+
+        # EMP001 can also register an Android phone alongside iPhone
+        ch_reg1 = c1.get("/api/android-biometric/challenge").get_json()["challenge"]
+        reg = c1.post("/api/android-biometric/register-device", json={
+            "device_id": "android-hw-001",
+            "signature": "sig-001",
+            "challenge": ch_reg1,
+            "device_name": "Android Phone (Redmi)"
+        })
+        self.assertEqual(reg.status_code, 200)
+        self.assertTrue(reg.get_json()["ok"])
+
+        st = c1.get("/api/webauthn/status").get_json()
+        self.assertTrue(st["ok"])
+        self.assertIn("iphone-cred-001", st["credential_ids"])
+        self.assertIn("android-hw-001", st["credential_ids"])
+
+        # Second employee must still be blocked from claiming the same Android device_id
+        c2 = self.app.test_client()
+        self._login_as(c2, "EMP002")
+        ch_reg2 = c2.get("/api/android-biometric/challenge").get_json()["challenge"]
+        reg2 = c2.post("/api/android-biometric/register-device", json={
+            "device_id": "android-hw-001",
+            "signature": "sig-002",
+            "challenge": ch_reg2,
+            "device_name": "Android Phone (Redmi)"
+        })
+        self.assertEqual(reg2.status_code, 403)
+
+        # In production mode (TESTING=False):
+        # 1) Unauthenticated/password-only punch without webauthn or live frames must return 403
+        self.app.config["TESTING"] = False
+        try:
+            res_no_bio = c1.post("/api/punch", headers={"X-CSRFToken": "testcsrf"}, json={
+                "kind": "in",
+                "selfie": _make_img(100),
+                "lat": test_lat,
+                "lng": test_lng,
+                "accuracy": 10.0,
+            })
+            self.assertEqual(res_no_bio.status_code, 403, res_no_bio.get_data(as_text=True))
+
+            # 2) Valid live camera 3-frame liveness punch succeeds in production mode
+            ch = c1.post("/api/challenge", headers={"X-CSRFToken": "testcsrf"}).get_json()
+            self.assertTrue(ch["ok"])
+            res_live = c1.post("/api/punch", headers={"X-CSRFToken": "testcsrf"}, json={
+                "kind": "in",
+                "selfie": _make_img(120),
+                "token": ch["token"],
+                "frames": [_make_img(30), _make_img(120), _make_img(220)],
+                "lat": test_lat,
+                "lng": test_lng,
+                "accuracy": 10.0,
+            })
+            self.assertEqual(res_live.status_code, 200, res_live.get_data(as_text=True))
+            self.assertTrue(res_live.get_json()["ok"])
+        finally:
+            self.app.config["TESTING"] = True
+            with self.app.app_context():
+                db = get_db()
+                db.execute("DELETE FROM attendance WHERE emp_id=? AND date=?", (u1["id"], d2s(today())))
+                db.execute("DELETE FROM webauthn_credentials WHERE emp_id=? AND credential_id IN ('iphone-cred-001', 'android-hw-001')", (u1["id"],))
+                db.execute("INSERT OR REPLACE INTO system_settings (key, value) VALUES ('require_face_match', '1')")
+                db.commit()
+
 
 if __name__ == "__main__":
     unittest.main()

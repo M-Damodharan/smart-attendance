@@ -22,16 +22,34 @@
   // Check employee device enrollment status
   async function checkDeviceStatus() {
     try {
+      const hasBio = Boolean(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
+      if (!hasBio) {
+        isWebAuthnEnrolled = false;
+        const banner = $('device-unregistered-banner');
+        if (banner) banner.style.display = 'none';
+        setStep('st-faceid', 'ok', 'Live Camera Face Liveness ready', 'faceid-text');
+        return;
+      }
       const res = await fetch('/api/webauthn/status');
       const data = await res.json();
       if (data.ok) {
-        isWebAuthnEnrolled = data.device_registered;
+        let enrolledOnThisDevice = Boolean(data.device_registered);
+        if (window.AndroidBiometricBridge && typeof window.AndroidBiometricBridge.getDeviceHardwareId === 'function') {
+          const hwId = window.AndroidBiometricBridge.getDeviceHardwareId();
+          const creds = Array.isArray(data.credential_ids) ? data.credential_ids : [];
+          if (hwId && !creds.includes(hwId)) {
+            enrolledOnThisDevice = false;
+          }
+        }
+        isWebAuthnEnrolled = enrolledOnThisDevice;
         const banner = $('device-unregistered-banner');
         if (banner) {
           banner.style.display = isWebAuthnEnrolled ? 'none' : 'block';
         }
         if (isWebAuthnEnrolled) {
           setStep('st-faceid', 'ok', `Biometrics bound to ${data.device_name || 'your phone'}`, 'faceid-text');
+        } else if (data.device_registered) {
+          setStep('st-faceid', 'warn', `Account bound to ${data.device_name || 'another phone'} — tap Punch to register this device`, 'faceid-text');
         } else {
           setStep('st-faceid', 'warn', 'Phone Biometrics not registered yet', 'faceid-text');
         }
@@ -506,52 +524,111 @@
       const selfie = selfieObj.dataUrl;
 
       // 3. Phone Biometric Authentication (Android BiometricPrompt / Apple Face ID & Touch ID)
+      //    with automatic multi-device registration & Live Camera Liveness fallback for Android browsers
       let webauthnAssertion = null;
-      if (!window.WebAuthnHelper || !window.WebAuthnHelper.isSupported()) {
-        throw new Error('Biometric authentication required: Attendance punching requires a phone with supported fingerprint or face biometrics. Passwords, PINs, and patterns are not accepted.');
-      }
+      let useLiveCameraFallback = !(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
 
-      if (!isWebAuthnEnrolled) {
-        promptEl.textContent = 'Setting up Phone Biometrics… Please authenticate with fingerprint or face.';
-        try {
-          await window.WebAuthnHelper.enrollDevice();
-          isWebAuthnEnrolled = true;
-          checkDeviceStatus();
-          promptEl.textContent = 'Phone bound! Verifying attendance punch…';
-          await sleep(400);
-        } catch (enrollErr) {
-          console.warn('Auto-enroll cancelled or failed:', enrollErr);
-          throw new Error('Phone Biometric setup cancelled: ' + (enrollErr.message || 'Please tap to bind Biometrics'));
+      if (!useLiveCameraFallback) {
+        if (!isWebAuthnEnrolled) {
+          promptEl.textContent = 'Setting up Phone Biometrics… Please authenticate with fingerprint or face.';
+          try {
+            await window.WebAuthnHelper.enrollDevice();
+            isWebAuthnEnrolled = true;
+            checkDeviceStatus();
+            promptEl.textContent = 'Phone bound! Verifying attendance punch…';
+            await sleep(400);
+          } catch (enrollErr) {
+            const msg = String(enrollErr && enrollErr.message || '');
+            const name = String(enrollErr && enrollErr.name || '');
+            if (name === 'NotSupportedError' || /not supported|no hardware|unavailable|no biometric/i.test(msg)) {
+              console.warn('Hardware biometrics unavailable, falling back to live camera liveness:', enrollErr);
+              useLiveCameraFallback = true;
+            } else {
+              console.warn('Auto-enroll cancelled or failed:', enrollErr);
+              throw new Error('Phone Biometric setup cancelled: ' + (msg || 'Please tap to bind Biometrics'));
+            }
+          }
+        }
+
+        if (!useLiveCameraFallback) {
+          promptEl.textContent = 'Authenticating Phone Biometrics (Fingerprint / Face ID)…';
+          try {
+            webauthnAssertion = await window.WebAuthnHelper.getPunchAssertion();
+            promptEl.textContent = 'Biometric verified! Processing attendance…';
+            if (video && video.paused) {
+              try { await video.play(); } catch(e){}
+            }
+            await sleep(200);
+          } catch (authErr) {
+            const errMsg = String(authErr && authErr.message || '');
+            const errName = String(authErr && authErr.name || '');
+            if (/not registered|no credential|not bound|mismatch/i.test(errMsg) || errName === 'InvalidStateError') {
+              try {
+                promptEl.textContent = 'Registering this phone for your account…';
+                await window.WebAuthnHelper.enrollDevice();
+                isWebAuthnEnrolled = true;
+                checkDeviceStatus();
+                await sleep(300);
+                webauthnAssertion = await window.WebAuthnHelper.getPunchAssertion();
+                promptEl.textContent = 'Biometric verified! Processing attendance…';
+              } catch (retryErr) {
+                if (video && video.paused) {
+                  try { await video.play(); } catch(e){}
+                }
+                throw new Error('Biometric verification failed: ' + (retryErr.message || 'Cancelled by user'));
+              }
+            } else if (errName === 'NotSupportedError' || /not supported|no hardware|unavailable|no biometric/i.test(errMsg)) {
+              console.warn('Hardware biometrics unavailable during assertion, falling back to live camera liveness:', authErr);
+              useLiveCameraFallback = true;
+            } else {
+              console.warn('Biometric assertion failed or cancelled:', authErr);
+              if (video && video.paused) {
+                try { await video.play(); } catch(e){}
+              }
+              throw new Error('Biometric verification failed: ' + (errMsg || 'Cancelled by user'));
+            }
+          }
         }
       }
 
-      promptEl.textContent = 'Authenticating Phone Biometrics (Fingerprint / Face ID)…';
-      try {
-        webauthnAssertion = await window.WebAuthnHelper.getPunchAssertion();
-        promptEl.textContent = 'Biometric verified! Processing attendance…';
-        // Resume video stream if iOS or Android suspended it during the system dialog
+      let payload;
+      if (useLiveCameraFallback) {
+        promptEl.textContent = 'Verifying live camera liveness… Please move slightly in front of the camera.';
         if (video && video.paused) {
           try { await video.play(); } catch(e){}
         }
-        await sleep(200);
-      } catch (authErr) {
-        console.warn('Biometric assertion failed or cancelled:', authErr);
-        if (video && video.paused) {
-          try { await video.play(); } catch(e){}
+        const chData = await postJSON('/api/challenge', {});
+        if (!chData.ok || !chData.token) {
+          throw new Error(chData.error || 'Could not start live camera liveness check.');
         }
-        throw new Error('Biometric verification failed: ' + (authErr.message || 'Cancelled by user'));
+        const frames = [];
+        for (let i = 0; i < 3; i++) {
+          const f = grab(320, 240, 0.8);
+          if (f && f.dataUrl) frames.push(f.dataUrl);
+          if (i < 2) await sleep(260);
+        }
+        if (frames.length < 3) {
+          throw new Error('Could not capture live camera frames. Please ensure camera access is active.');
+        }
+        promptEl.textContent = 'Liveness captured! Verifying face & attendance…';
+        payload = {
+          kind,
+          selfie,
+          token: chData.token,
+          frames,
+          ...loc
+        };
+      } else {
+        if (!webauthnAssertion) {
+          throw new Error('Biometric authentication required: Attendance punching must be verified via phone fingerprint or face unlock. Passwords, PINs, and patterns are strictly disabled.');
+        }
+        payload = {
+          kind,
+          selfie,
+          webauthn_assertion: webauthnAssertion,
+          ...loc
+        };
       }
-
-      if (!webauthnAssertion) {
-        throw new Error('Biometric authentication required: Attendance punching must be verified via phone fingerprint or face unlock. Passwords, PINs, and patterns are strictly disabled.');
-      }
-
-      let payload = {
-        kind,
-        selfie,
-        webauthn_assertion: webauthnAssertion,
-        ...loc
-      };
 
       promptEl.textContent = 'Recording attendance…';
       go.innerHTML = '<span class="spinner-sm" style="display:inline-block;width:15px;height:15px;border:2px solid rgba(255,255,255,0.3);border-top-color:#fff;border-radius:50%;animation:spin 0.6s linear infinite;vertical-align:middle;margin-right:8px"></span> Recording attendance…';
