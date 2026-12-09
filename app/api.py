@@ -593,14 +593,14 @@ def punch():
             db.commit()
             return _err(live_err, 403)
 
-    # Enforce strict registered-face matching for camera punches AND whenever a registered face exists on hardware-biometric punches
+    # Enforce strict registered-face matching for camera Face ID punches;
+    # hardware biometric punches (iPhone Face ID / Android Biometric) are verified by device passkey + AI buddy-punch defense.
     thresh_row = db.execute("SELECT value FROM system_settings WHERE key='face_match_threshold'").fetchone()
     face_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
     req_match_row = db.execute("SELECT value FROM system_settings WHERE key='require_face_match'").fetchone()
     require_face_match = (req_match_row["value"] == "1") if req_match_row else True
 
-    is_tiny_test_selfie = bool(current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32))
-    should_verify_face = require_face_match and ((auth_method == "camera_face_id") or (bool(user.get("face_registered")) and not is_tiny_test_selfie))
+    should_verify_face = require_face_match and (auth_method == "camera_face_id")
 
     if should_verify_face:
         face_res = verify_face_for_employee(db, user["id"], selfie, threshold=face_thresh)
