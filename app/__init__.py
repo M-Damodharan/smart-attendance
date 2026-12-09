@@ -130,12 +130,12 @@ def create_app(test_config=None):
         resp.headers["Referrer-Policy"] = "same-origin"
         resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self)"
         resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        if request.path.startswith("/static/js/") or request.path.startswith("/static/css/"):
+        if (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" not in request.args:
             resp.headers["Cache-Control"] = "no-cache, must-revalidate"
         elif request.path.startswith("/static/"):
             resp.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
 
-        # Multi-user concurrency optimization: Gzip compression for HTML, JSON, and JS
+        # Multi-user concurrency optimization: Gzip compression for HTML, JSON, JS, CSS, and SVG
         accept_encoding = request.headers.get("Accept-Encoding", "")
         if (
             "gzip" in accept_encoding.lower()
@@ -144,7 +144,7 @@ def create_app(test_config=None):
             and not getattr(resp, "direct_passthrough", False)
         ):
             ctype = resp.headers.get("Content-Type", "").lower()
-            if any(t in ctype for t in ("text/", "application/json", "application/javascript")):
+            if any(t in ctype for t in ("text/", "application/json", "application/javascript", "image/svg+xml")):
                 try:
                     data = resp.get_data()
                     if len(data) >= 500:

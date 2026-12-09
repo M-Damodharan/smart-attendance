@@ -948,7 +948,7 @@ if (document.readyState === 'loading') {
       if (cleanUrl === window.location.pathname + window.location.search) return;
 
       const cached = prefetchCache.get(cleanUrl);
-      if (cached && (Date.now() - cached.ts < 30000)) return;
+      if (cached && (Date.now() - cached.ts < 60000)) return;
 
       const fetchPromise = fetch(cleanUrl, {
         priority: 'low',
@@ -959,10 +959,11 @@ if (document.readyState === 'loading') {
     } catch (e) {}
   }
 
-  // Pre-warm primary navigation links 800ms after initial page load
+  // Gently pre-warm top 4 primary navigation links without flooding serverless backend
   function prewarmNav() {
-    document.querySelectorAll('nav.nav a[href], .brand[href]').forEach(a => {
-      prefetchUrl(a.getAttribute('href'));
+    const links = Array.from(document.querySelectorAll('nav.nav a[href], .brand[href]')).slice(0, 4);
+    links.forEach((a, idx) => {
+      setTimeout(() => prefetchUrl(a.getAttribute('href')), idx * 180);
     });
   }
 
@@ -996,7 +997,7 @@ if (document.readyState === 'loading') {
 
     let html = null;
     const cached = prefetchCache.get(cleanUrl);
-    if (cached && (Date.now() - cached.ts < 30000)) {
+    if (cached && (Date.now() - cached.ts < 60000)) {
       html = await cached.promise;
     }
 
@@ -1020,7 +1021,9 @@ if (document.readyState === 'loading') {
       const newMain = doc.querySelector('main.wrap');
       const oldMain = document.querySelector('main.wrap');
 
-      if (!newMain || !oldMain) {
+      // If page relies on external/page-level block scripts (Chart.js, camera, theme pickers), do a clean browser nav
+      const pageScripts = doc.querySelectorAll('body > script[src]:not([src*="app.js"]), body > script:not([src])');
+      if (!newMain || !oldMain || pageScripts.length > 0) {
         window.location.href = url;
         return;
       }
@@ -1028,6 +1031,9 @@ if (document.readyState === 'loading') {
       // Update content and title
       oldMain.innerHTML = newMain.innerHTML;
       oldMain.className = newMain.className;
+      oldMain.classList.remove('instant-loading');
+      oldMain.classList.add('instant-enter');
+      setTimeout(() => oldMain.classList.remove('instant-enter'), 220);
       document.title = doc.title;
 
       // Update active navigation state
@@ -1074,6 +1080,7 @@ if (document.readyState === 'loading') {
 
   // Intercept clicks on links for instant response
   document.addEventListener('click', function(e) {
+    if (!e.target || typeof e.target.closest !== 'function') return;
     const link = e.target.closest('a');
     if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (link.getAttribute('target') || link.getAttribute('download') !== null) return;

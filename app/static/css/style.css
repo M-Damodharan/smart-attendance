@@ -4702,11 +4702,39 @@ tbody tr:hover td.sticky {
 }
 
 main.wrap {
-  transition: opacity 0.12s ease-in-out;
+  transition: opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1), transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
 }
 
 main.wrap.instant-loading {
-  opacity: 0.65;
+  opacity: 0.72;
+}
+
+@keyframes sbgPageEnter {
+  from {
+    opacity: 0.65;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+main.wrap.instant-enter {
+  animation: sbgPageEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ==========================================================================
