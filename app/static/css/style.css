@@ -280,13 +280,15 @@ code {
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  padding: 0.85rem 1.4rem;
-  padding-top: calc(0.85rem + env(safe-area-inset-top));
+  min-height: 62px;
+  padding-top: calc(0.65rem + env(safe-area-inset-top));
+  padding-bottom: 0.65rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   position: relative;
   z-index: 20;
   backdrop-filter: blur(12px);
+  box-sizing: border-box;
 }
 
 .brand {
@@ -335,10 +337,38 @@ code {
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
+.topbar-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.header-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 38px;
+  padding: 0 0.8rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.topbar-actions svg,
+.nav a svg {
+  display: block;
+  flex-shrink: 0;
 }
 
 /* 3D Theme Toggle Button */
@@ -401,14 +431,17 @@ code {
 
 /* 3D User Chip in Header */
 .user-chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.55rem;
+  height: 38px;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.15) 100%);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  padding: 0.35rem 0.85rem 0.35rem 0.45rem;
+  padding: 0 0.85rem 0 0.4rem;
   border-radius: var(--radius-pill);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-sizing: border-box;
+  white-space: nowrap;
 }
 
 .user-avatar {
@@ -448,20 +481,25 @@ code {
 .user-links {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
 }
 .nav-action-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
+  height: 38px;
   font-size: 0.82rem;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  padding: 0.4rem 0.75rem;
-  border-radius: var(--radius-sm);
+  padding: 0 0.8rem;
+  border-radius: var(--radius-md);
   text-decoration: none;
   font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
@@ -478,41 +516,55 @@ code {
 }
 
 /* ==========================================================================
-   Navigation Tabs — 3D Segmented Pill Navigation
+   Navigation Tabs — Evenly Distributed Single-Row Desktop Bar
    ========================================================================== */
 .nav {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: nowrap;
   gap: 0.3rem;
+  min-height: 52px;
   background: var(--bg-card);
   border-bottom: 1px solid var(--border-default);
   overflow-x: auto;
-  padding-top: 0.55rem;
-  padding-bottom: 0.55rem;
+  scroll-behavior: smooth;
+  padding-top: 0.48rem;
+  padding-bottom: 0.48rem;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
   backdrop-filter: blur(12px);
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  box-sizing: border-box;
 }
 
-.nav::-webkit-scrollbar { display: none; }
+.nav::-webkit-scrollbar { height: 4px; }
+.nav::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 4px; }
 
 .nav a {
   display: inline-flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.48rem 0.75rem;
+  justify-content: center;
+  gap: 0.3rem;
+  height: 36px;
+  padding: 0 0.45rem;
   text-decoration: none;
   color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.82rem;
+  font-size: clamp(0.7rem, 0.76vw, 0.81rem);
   border-radius: var(--radius-pill);
   white-space: nowrap;
   flex-shrink: 0;
+  box-sizing: border-box;
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   border: 1px solid transparent;
 }
-.nav a svg { stroke: currentColor; opacity: 0.8; }
+.nav a svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  opacity: 0.82;
+}
 
 .nav a:hover {
   color: var(--text-main);
@@ -540,25 +592,26 @@ code {
   justify-content: center;
 }
 
-/* Layout Container — Auto-Fit Fluid Responsiveness (Mobile to 4K PC) */
-.wrap {
-  width: 100%;
-  max-width: min(96vw, 1380px);
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 3.5rem;
-  box-sizing: border-box;
-}
+/* Layout Container — Full-Width Fluid Responsiveness (Mobile to 4K PC) */
+.wrap,
 .wrap.wide {
   width: 100%;
-  max-width: min(96vw, 1520px);
+  max-width: 100%;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 4rem;
+  padding: 1.5rem clamp(1rem, 2vw, 2rem) 3.75rem;
+  box-sizing: border-box;
+}
+.container {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
   box-sizing: border-box;
 }
 .topbar,
 .nav {
-  padding-left: max(1.25rem, calc((100vw - 1520px) / 2 + 1.25rem));
-  padding-right: max(1.25rem, calc((100vw - 1520px) / 2 + 1.25rem));
+  width: 100%;
+  padding-left: clamp(1rem, 2vw, 2rem);
+  padding-right: clamp(1rem, 2vw, 2rem);
   box-sizing: border-box;
 }
 
@@ -5288,7 +5341,7 @@ img, svg, canvas, video {
 
 /* Mobile & Small Screen adjustments (< 768px) */
 @media (max-width: 768px) {
-  .wrap {
+  .wrap, .wrap.wide {
     padding: 1rem 0.75rem 4.5rem;
     max-width: 100%;
   }
@@ -5305,7 +5358,7 @@ img, svg, canvas, video {
     font-size: 1.25rem;
   }
   .topbar {
-    padding: 0.65rem 0.85rem;
+    padding: calc(0.65rem + env(safe-area-inset-top)) 0.85rem 0.65rem;
   }
   .btn.big {
     font-size: 1rem;

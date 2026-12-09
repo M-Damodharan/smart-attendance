@@ -21,7 +21,14 @@ async function postJSON(url, data) {
   return j;
 }
 
-// Theme Handling (Color Themes, Modes & Custom Palettes)
+// Theme Handling (User-Scoped Color Themes, Modes & Custom Palettes)
+function sbgThemeKeys() {
+  const uid = window.__SBG_UID__;
+  return uid
+    ? { mode: `sbg_u_${uid}_mode`, color: `sbg_u_${uid}_color`, custom: `sbg_u_${uid}_custom`, uid }
+    : { mode: 'sbg_guest_mode', color: 'sbg_guest_color', custom: 'sbg_guest_custom', uid: null };
+}
+
 function initTheme() {
   const customProps = [
     '--brand-primary', '--brand-hover', '--brand-active', '--brand-accent', '--brand-cyan',
@@ -32,17 +39,19 @@ function initTheme() {
 
   function applyActiveThemeSettings() {
     try {
-      const savedMode = localStorage.getItem('theme') || localStorage.getItem('sbg_theme_mode');
+      const keys = sbgThemeKeys();
+      const savedPref = localStorage.getItem(keys.mode) || 'system';
       const prefDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const mode = (savedMode && (savedMode === 'light' || savedMode === 'dark')) ? savedMode : (prefDark ? 'dark' : 'light');
-      const colorTheme = localStorage.getItem('sbg_color_theme') || 'default_blue';
+      const effectiveMode = (savedPref === 'light' || savedPref === 'dark') ? savedPref : (prefDark ? 'dark' : 'light');
+      const colorTheme = keys.uid ? (localStorage.getItem(keys.color) || 'default_blue') : 'default_blue';
 
       const root = document.documentElement;
-      root.setAttribute('data-theme', mode);
+      root.setAttribute('data-theme', effectiveMode);
+      root.setAttribute('data-theme-pref', savedPref);
       root.setAttribute('data-color-theme', colorTheme);
 
-      if (colorTheme === 'custom') {
-        let raw = localStorage.getItem('sbg_custom_colors');
+      if (keys.uid && colorTheme === 'custom') {
+        let raw = localStorage.getItem(keys.custom);
         if (raw) {
           let c = raw;
           while (typeof c === 'string') {
@@ -58,7 +67,6 @@ function initTheme() {
           }
         }
       } else {
-        // Preset theme active: clear custom overrides
         customProps.forEach(p => root.style.removeProperty(p));
       }
     } catch (e) {}
@@ -69,19 +77,20 @@ function initTheme() {
   }
 
   function toggleTheme() {
+    const keys = sbgThemeKeys();
     const current = getEffectiveTheme();
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.setAttribute('data-theme-pref', next);
     try {
-      localStorage.setItem('theme', next);
-      localStorage.setItem('sbg_theme_mode', next);
+      localStorage.setItem(keys.mode, next);
     } catch (e) {}
 
     // Background sync with server if logged in
-    const activeColor = localStorage.getItem('sbg_color_theme') || 'default_blue';
-    const rawColors = activeColor === 'custom' ? localStorage.getItem('sbg_custom_colors') : null;
-    const tok = typeof csrf === 'function' ? csrf() : '';
-    if (typeof fetch === 'function') {
+    if (keys.uid && typeof fetch === 'function') {
+      const activeColor = localStorage.getItem(keys.color) || 'default_blue';
+      const rawColors = activeColor === 'custom' ? localStorage.getItem(keys.custom) : null;
+      const tok = typeof csrf === 'function' ? csrf() : '';
       fetch('/api/theme/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRFToken': tok },
@@ -95,9 +104,21 @@ function initTheme() {
     btn.addEventListener('click', toggleTheme);
   });
 
-  // Cross-tab synchronization
+  // React to OS theme changes when set to System Default
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq && mq.addEventListener) {
+      mq.addEventListener('change', () => {
+        const pref = document.documentElement.getAttribute('data-theme-pref');
+        if (pref === 'system') applyActiveThemeSettings();
+      });
+    }
+  }
+
+  // Cross-tab synchronization (scoped to current user's keys)
   window.addEventListener('storage', (e) => {
-    if (['theme', 'sbg_theme_mode', 'sbg_color_theme', 'sbg_custom_colors'].includes(e.key)) {
+    const keys = sbgThemeKeys();
+    if ([keys.mode, keys.color, keys.custom].includes(e.key)) {
       applyActiveThemeSettings();
     }
   });

@@ -247,6 +247,8 @@ def get_my_location():
     Returns approximate coordinates using client IP address,
     acting as a reliable fallback for desktop / indoor browsers when hardware GPS times out.
     """
+    if not g.user:
+        return jsonify(ok=False, error="Authentication required"), 401
     import urllib.request
     import json
 
@@ -1023,7 +1025,7 @@ VALID_THEMES = (
 @bp.get("/theme")
 def get_theme():
     if not g.user:
-        return jsonify(ok=True, theme_name="default_blue", theme_mode="light", custom_colors=None)
+        return jsonify(ok=True, theme_name="default_blue", theme_mode="system", custom_colors=None)
     db = get_db()
     row = db.execute("SELECT theme_name, theme_mode, custom_colors FROM user_preferences WHERE user_id=?", (g.user["id"],)).fetchone()
     if row:
@@ -1034,20 +1036,22 @@ def get_theme():
             except Exception:
                 custom_cols = None
         return jsonify(ok=True, theme_name=row["theme_name"], theme_mode=row["theme_mode"], custom_colors=custom_cols)
-    return jsonify(ok=True, theme_name="default_blue", theme_mode="light", custom_colors=None)
+    return jsonify(ok=True, theme_name="default_blue", theme_mode="system", custom_colors=None)
 
 
 @bp.post("/theme/save")
 def save_theme():
+    if not g.user:
+        return jsonify(ok=False, error="Authentication required"), 401
     data = request.get_json(silent=True) or request.form.to_dict() or {}
     theme_name = data.get("theme_name", "default_blue")
-    theme_mode = data.get("theme_mode", "light")
+    theme_mode = data.get("theme_mode", "system")
     custom_colors = data.get("custom_colors")
 
     if theme_name not in VALID_THEMES:
         theme_name = "default_blue"
-    if theme_mode not in ("light", "dark"):
-        theme_mode = "light"
+    if theme_mode not in ("light", "dark", "system"):
+        theme_mode = "system"
 
     custom_colors_str = None
     if custom_colors and theme_name == "custom":

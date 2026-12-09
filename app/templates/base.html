@@ -20,31 +20,38 @@
   <script>
     (function(){
       try {
+        const curUid = {{ g.user['id']|tojson if g.user else 'null' }};
+        window.__SBG_UID__ = curUid;
+        const kMode = curUid ? ('sbg_u_' + curUid + '_mode') : 'sbg_guest_mode';
+        const kColor = curUid ? ('sbg_u_' + curUid + '_color') : 'sbg_guest_color';
+        const kCustom = curUid ? ('sbg_u_' + curUid + '_custom') : 'sbg_guest_custom';
+
         const srvName = {{ (g.user.get('theme_name') or '')|tojson if g.user else '""' }};
         const srvMode = {{ (g.user.get('theme_mode') or '')|tojson if g.user else '""' }};
         const srvColors = {{ (g.user.get('custom_colors') or '')|tojson if g.user else '""' }};
 
-        if (srvName) {
-          localStorage.setItem('sbg_color_theme', srvName);
-          if (srvName !== 'custom') {
-            localStorage.removeItem('sbg_custom_colors');
+        if (curUid) {
+          // Always sync authoritative DB preferences for this specific user ID
+          if (srvName) {
+            localStorage.setItem(kColor, srvName);
+            if (srvName !== 'custom') localStorage.removeItem(kCustom);
+          }
+          if (srvMode && (srvMode === 'light' || srvMode === 'dark' || srvMode === 'system')) {
+            localStorage.setItem(kMode, srvMode);
+          }
+          if (srvColors && srvName === 'custom') {
+            localStorage.setItem(kCustom, srvColors);
           }
         }
-        if (srvMode && (srvMode === 'light' || srvMode === 'dark')) {
-          localStorage.setItem('theme', srvMode);
-          localStorage.setItem('sbg_theme_mode', srvMode);
-        }
-        if (srvColors && srvName === 'custom') {
-          localStorage.setItem('sbg_custom_colors', srvColors);
-        }
 
-        const savedMode = localStorage.getItem('theme') || localStorage.getItem('sbg_theme_mode');
+        const savedPref = localStorage.getItem(kMode) || (curUid ? 'system' : 'system');
         const prefDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        const mode = (savedMode && (savedMode === 'light' || savedMode === 'dark')) ? savedMode : (prefDark ? 'dark' : 'light');
-        const colorTheme = srvName || localStorage.getItem('sbg_color_theme') || 'default_blue';
+        const effectiveMode = (savedPref === 'light' || savedPref === 'dark') ? savedPref : (prefDark ? 'dark' : 'light');
+        const colorTheme = curUid ? (srvName || localStorage.getItem(kColor) || 'default_blue') : 'default_blue';
 
         const root = document.documentElement;
-        root.setAttribute('data-theme', mode);
+        root.setAttribute('data-theme', effectiveMode);
+        root.setAttribute('data-theme-pref', savedPref);
         root.setAttribute('data-color-theme', colorTheme);
 
         const customProps = [
@@ -54,8 +61,8 @@
           '--border-default', '--border-focus', '--shadow-3d-btn'
         ];
 
-        if (colorTheme === 'custom') {
-          let raw = localStorage.getItem('sbg_custom_colors');
+        if (curUid && colorTheme === 'custom') {
+          let raw = localStorage.getItem(kCustom);
           if (raw) {
             let c = raw;
             while (typeof c === 'string') {
@@ -71,7 +78,6 @@
             }
           }
         } else {
-          // Preset designer theme selected: remove any inline custom color overrides
           customProps.forEach(p => root.style.removeProperty(p));
         }
       } catch (e) {
@@ -105,7 +111,7 @@
   </div>
 
   <div class="topbar-actions">
-    <span class="outcrowd-status-pill" style="display:inline-flex;padding:4px 10px;font-size:0.74rem">
+    <span class="outcrowd-status-pill header-status-pill">
       <span class="status-ping"></span>
       <span>Live Sync (IST)</span>
     </span>

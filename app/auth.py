@@ -133,11 +133,11 @@ def load_user():
                     u_dict["custom_colors"] = pref["custom_colors"]
                 else:
                     u_dict["theme_name"] = "default_blue"
-                    u_dict["theme_mode"] = ""
+                    u_dict["theme_mode"] = "system"
                     u_dict["custom_colors"] = None
             except Exception:
                 u_dict["theme_name"] = "default_blue"
-                u_dict["theme_mode"] = ""
+                u_dict["theme_mode"] = "system"
                 u_dict["custom_colors"] = None
 
             set_cached_user(uid, u_dict)

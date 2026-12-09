@@ -224,6 +224,39 @@ class TestThemeAndResponsiveEnhancements(unittest.TestCase):
         self.assertIn(b'value="#0f2c4a"', res_page.data)  # Default blue primary in inputs
         self.assertNotIn(b'id="color_primary" name="primary" value="#064e3b"', res_page.data)  # Old green not in input
 
+    def test_08_individual_user_theme_isolation_and_auth_guards(self):
+        """Verify User A and User B have completely independent themes and unauthenticated theme save / geo is blocked."""
+        # Unauthenticated checks
+        anon_client = self.app.test_client()
+        self.assertEqual(anon_client.post("/api/theme/save", json={"theme_name": "dark_premium"}).status_code, 401)
+        self.assertEqual(anon_client.get("/api/geo/my-location").status_code, 401)
+
+        # User A (HR Admin, id=1) sets dark mode + emerald_green
+        self._login_hr()
+        r_a = self.client.post("/api/theme/save", json={"theme_name": "emerald_green", "theme_mode": "dark"})
+        self.assertEqual(r_a.status_code, 200)
+
+        # User B (Employee) sets system mode + rose_pink
+        emp_id = self._login_emp()
+        r_b = self.client.post("/api/theme/save", json={"theme_name": "rose_pink", "theme_mode": "system"})
+        self.assertEqual(r_b.status_code, 200)
+
+        # Verify DB stores independent preferences for both users
+        with self.app.app_context():
+            db = get_db()
+            row_a = db.execute("SELECT * FROM user_preferences WHERE user_id=1").fetchone()
+            row_b = db.execute("SELECT * FROM user_preferences WHERE user_id=?", (emp_id,)).fetchone()
+            self.assertEqual(row_a["theme_name"], "emerald_green")
+            self.assertEqual(row_a["theme_mode"], "dark")
+            self.assertEqual(row_b["theme_name"], "rose_pink")
+            self.assertEqual(row_b["theme_mode"], "system")
+
+        # Verify User B's rendered page scopes localStorage keys by User B's ID
+        page_b = self.client.get("/dashboard")
+        self.assertEqual(page_b.status_code, 200)
+        self.assertIn(f"sbg_u_' + curUid + '_mode".encode("utf-8"), page_b.data)
+        self.assertIn(b"rose_pink", page_b.data)
+
 
 if __name__ == "__main__":
     unittest.main()

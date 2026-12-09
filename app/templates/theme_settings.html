@@ -21,17 +21,17 @@
   </div>
 </div>
 
-<!-- SECTION 1: Light Mode vs Dark Mode -->
+<!-- SECTION 1: Light Mode vs Dark Mode vs System Default -->
 <section class="card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 8px;">
     <div>
-      <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700;">1. Display Mode (Light vs. Dark)</h3>
-      <span class="muted small">Optimized contrast for bright daylight environments or low-light comfort.</span>
+      <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700;">1. Display Mode (Light / Dark / System Default)</h3>
+      <span class="muted small">Your personal display preference — saved only for your account ({{ g.user['emp_code'] }}).</span>
     </div>
-    <span class="muted small" id="mode-status-text">Current Mode: <b>Light</b></span>
+    <span class="muted small" id="mode-status-text">Current Mode: <b>System Default</b></span>
   </div>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
     <!-- Light Mode Card -->
     <div class="theme-mode-card" id="mode-card-light" onclick="setThemeMode('light')" tabindex="0" role="button">
       <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
@@ -59,6 +59,21 @@
       </div>
       <p class="muted small" style="margin: 0; line-height: 1.45;">
         Deep obsidian surfaces, glowing colored highlights, and zero glare. Designed to reduce eye fatigue and save battery life on mobile devices.
+      </p>
+    </div>
+
+    <!-- System Default Mode Card -->
+    <div class="theme-mode-card" id="mode-card-system" onclick="setThemeMode('system')" tabindex="0" role="button">
+      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+        <div class="theme-mode-icon-box" style="background:linear-gradient(135deg,#0284c7,#0f172a);color:#fff;">💻</div>
+        <div>
+          <b style="font-size: 1.05rem; display: block; color: var(--text-main);">System Default</b>
+          <span class="muted small">Follows Device OS Theme</span>
+        </div>
+        <span class="mode-check-badge" id="check-system">✓ Active</span>
+      </div>
+      <p class="muted small" style="margin: 0; line-height: 1.45;">
+        Automatically switches between Light and Dark mode to match your Windows, macOS, Android, or iOS system appearance.
       </p>
     </div>
   </div>
@@ -377,17 +392,35 @@ const PRESET_PALETTES = {
   orange_modern: { primary: '#ea580c', secondary: '#f97316', bg: '#fff7ed', card: '#ffffff', sidebar: '#ffedd5', text: '#431407' }
 };
 
-let activeTheme = localStorage.getItem('sbg_color_theme') || '{{ current_theme or "default_blue" }}';
-let activeMode = localStorage.getItem('theme') || localStorage.getItem('sbg_theme_mode') || '{{ current_mode or "light" }}';
+const _tKeys = typeof sbgThemeKeys === 'function' ? sbgThemeKeys() : {
+  mode: 'sbg_u_{{ g.user["id"] }}_mode',
+  color: 'sbg_u_{{ g.user["id"] }}_color',
+  custom: 'sbg_u_{{ g.user["id"] }}_custom'
+};
+
+let activeTheme = '{{ current_theme or "default_blue" }}';
+let activeMode = '{{ current_mode or "system" }}';
+
+function resolveEffectiveMode(pref) {
+  if (pref === 'light' || pref === 'dark') return pref;
+  const prefDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return prefDark ? 'dark' : 'light';
+}
 
 function updateUIIndicators() {
   // Mode indicators
   const isDark = activeMode === 'dark';
-  document.getElementById('mode-card-light').classList.toggle('active', !isDark);
-  document.getElementById('mode-card-dark').classList.toggle('active', isDark);
-  document.getElementById('check-light').style.display = !isDark ? 'inline-block' : 'none';
-  document.getElementById('check-dark').style.display = isDark ? 'inline-block' : 'none';
-  document.getElementById('mode-status-text').innerHTML = `Current Mode: <b>${isDark ? '🌙 Dark Mode' : '☀️ Light Mode'}</b>`;
+  const isLight = activeMode === 'light';
+  const isSys = activeMode === 'system';
+  document.getElementById('mode-card-light')?.classList.toggle('active', isLight);
+  document.getElementById('mode-card-dark')?.classList.toggle('active', isDark);
+  document.getElementById('mode-card-system')?.classList.toggle('active', isSys);
+  if (document.getElementById('check-light')) document.getElementById('check-light').style.display = isLight ? 'inline-block' : 'none';
+  if (document.getElementById('check-dark')) document.getElementById('check-dark').style.display = isDark ? 'inline-block' : 'none';
+  if (document.getElementById('check-system')) document.getElementById('check-system').style.display = isSys ? 'inline-block' : 'none';
+
+  const modeLabel = isSys ? '💻 System Default' : (isDark ? '🌙 Dark Mode' : '☀️ Light Mode');
+  document.getElementById('mode-status-text').innerHTML = `Current Mode: <b>${modeLabel}</b>`;
 
   // Palette cards
   VALID_THEMES.forEach(t => {
@@ -411,11 +444,12 @@ function updateUIIndicators() {
 }
 
 function setThemeMode(mode) {
-  activeMode = mode === 'dark' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', activeMode);
+  activeMode = ['light', 'dark', 'system'].includes(mode) ? mode : 'system';
+  const effective = resolveEffectiveMode(activeMode);
+  document.documentElement.setAttribute('data-theme', effective);
+  document.documentElement.setAttribute('data-theme-pref', activeMode);
   try {
-    localStorage.setItem('theme', activeMode);
-    localStorage.setItem('sbg_theme_mode', activeMode);
+    localStorage.setItem(_tKeys.mode, activeMode);
   } catch(e) {}
 
   // If using custom theme, re-apply custom variables
@@ -435,12 +469,12 @@ async function setColorTheme(themeName) {
   document.documentElement.setAttribute('data-color-theme', themeName);
 
   // If selecting midnight black, default to dark mode if not already set
-  if (themeName === 'midnight_black' && activeMode !== 'dark') {
+  if (themeName === 'midnight_black' && resolveEffectiveMode(activeMode) !== 'dark') {
     activeMode = 'dark';
     document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-theme-pref', 'dark');
     try {
-      localStorage.setItem('theme', 'dark');
-      localStorage.setItem('sbg_theme_mode', 'dark');
+      localStorage.setItem(_tKeys.mode, 'dark');
     } catch(e) {}
   }
 
@@ -448,7 +482,7 @@ async function setColorTheme(themeName) {
   if (themeName !== 'custom') {
     clearCustomVariableOverrides();
     try {
-      localStorage.removeItem('sbg_custom_colors');
+      localStorage.removeItem(_tKeys.custom);
     } catch(e) {}
 
     // Synchronize custom color inputs in Section 3 with the selected preset!
@@ -458,7 +492,7 @@ async function setColorTheme(themeName) {
   }
 
   try {
-    localStorage.setItem('sbg_color_theme', themeName);
+    localStorage.setItem(_tKeys.color, themeName);
   } catch(e) {}
 
   updateUIIndicators();
@@ -470,7 +504,7 @@ async function setColorTheme(themeName) {
     showNotificationPopToast({
       id: Date.now(),
       title: '🎨 Theme Applied',
-      message: `${formatted} theme is now active across all devices!`,
+      message: `${formatted} theme saved for your account!`,
       kind: 'info'
     });
   }
@@ -598,16 +632,16 @@ async function saveCustomTheme(e) {
     document.documentElement.setAttribute('data-color-theme', 'custom');
     applyCustomVariables(c);
     try {
-      localStorage.setItem('sbg_color_theme', 'custom');
-      localStorage.setItem('sbg_custom_colors', JSON.stringify(c));
+      localStorage.setItem(_tKeys.color, 'custom');
+      localStorage.setItem(_tKeys.custom, JSON.stringify(c));
     } catch(err) {}
     await persistThemeToServer('custom', activeMode, c);
   } else {
     // Preset theme: clear any custom overrides and persist the active preset
     clearCustomVariableOverrides();
     try {
-      localStorage.removeItem('sbg_custom_colors');
-      localStorage.setItem('sbg_color_theme', activeTheme);
+      localStorage.removeItem(_tKeys.custom);
+      localStorage.setItem(_tKeys.color, activeTheme);
     } catch(err) {}
     await persistThemeToServer(activeTheme, activeMode, null);
   }
@@ -640,7 +674,7 @@ async function saveCustomTheme(e) {
 function resetCustomColors() {
   clearCustomVariableOverrides();
   try {
-    localStorage.removeItem('sbg_custom_colors');
+    localStorage.removeItem(_tKeys.custom);
   } catch(e) {}
   const targetTheme = (activeTheme && activeTheme !== 'custom' && PRESET_PALETTES[activeTheme]) ? activeTheme : 'default_blue';
   if (PRESET_PALETTES[targetTheme]) {
@@ -652,9 +686,9 @@ function resetCustomColors() {
 function resetToDefaultTheme() {
   clearCustomVariableOverrides();
   try {
-    localStorage.removeItem('sbg_custom_colors');
+    localStorage.removeItem(_tKeys.custom);
   } catch(e) {}
-  setThemeMode('light');
+  setThemeMode('system');
   setColorTheme('default_blue');
 }
 
@@ -725,7 +759,7 @@ async function persistThemeToServer(themeName, themeMode, customColors) {
 document.addEventListener('DOMContentLoaded', () => {
   if (activeTheme === 'custom') {
     try {
-      const saved = localStorage.getItem('sbg_custom_colors');
+      const saved = localStorage.getItem(_tKeys.custom);
       if (saved) {
         const c = typeof saved === 'string' ? JSON.parse(saved) : saved;
         populateInputsFromPalette(c);
@@ -736,7 +770,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Clear any residual custom overrides and sync inputs with active preset
     clearCustomVariableOverrides();
     try {
-      localStorage.removeItem('sbg_custom_colors');
+      localStorage.removeItem(_tKeys.custom);
     } catch(e) {}
     if (PRESET_PALETTES[activeTheme]) {
       populateInputsFromPalette(PRESET_PALETTES[activeTheme]);

@@ -96,7 +96,13 @@ def create_app(test_config=None):
 
     @app.context_processor
     def inject_asset_version():
-        return dict(asset_v="20261114_1230")
+        import os
+        try:
+            css_path = os.path.join(app.static_folder, "css", "style.css")
+            mtime = int(os.path.getmtime(css_path))
+            return dict(asset_v=f"20261209_{mtime}")
+        except Exception:
+            return dict(asset_v="20261209_1150")
 
     @app.route("/sw.js")
     def service_worker():
