@@ -42,7 +42,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS_NAME = "sbg_prefs";
     private static final String KEY_SERVER_URL = "server_url";
-    private static final String DEFAULT_SERVER_URL = "https://smart-attendance-u7e6.onrender.com";
+    private static final String DEFAULT_SERVER_URL = "https://smart-attendance-one-omega.vercel.app";
     private static final int PERMISSION_REQUEST_CODE = 1001;
 
     private WebView webView;
