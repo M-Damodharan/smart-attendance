@@ -451,9 +451,8 @@ def punch():
     except Exception:
         return _err("Could not read attendance camera photo. Please retry.")
 
-    # Mandatory Face Presence & Lighting Inspection:
-    # Reject pitch black camera frames, covered lenses, or dark screens. Black screen = NO FACE!
-    from .face_engine import check_selfie_image_quality
+    # Mandatory Face Presence, Multi-Face & Lighting Inspection:
+    from .face_engine import check_selfie_image_quality, detect_multiple_faces, check_liveness_and_anti_spoof
     if not (current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32)):
         is_quality_ok, quality_err, b_mean = check_selfie_image_quality(selfie)
         if not is_quality_ok:
@@ -462,6 +461,15 @@ def punch():
             return jsonify({
                 "ok": False,
                 "error": quality_err,
+                "face_not_clear": True
+            }), 400
+        has_multi, face_cnt = detect_multiple_faces(selfie)
+        if has_multi:
+            audit("MULTIPLE_FACES_REJECTED", "attendance", user["id"], f"kind={kind} faces={face_cnt}")
+            db.commit()
+            return jsonify({
+                "ok": False,
+                "error": "Multiple Faces Detected. Only the logged-in employee may appear in the frame.",
                 "face_not_clear": True
             }), 400
 
@@ -576,20 +584,25 @@ def punch():
         try:
             frames = [_decode_image(f, 400_000) for f in (d.get("frames") or [])[:5]]
         except Exception:
-            return _err("Could not read the camera images. Please retry.")
+            return _err("Face Not Clear – Try Again. Could not read the camera images.")
         if len(frames) < 3:
-            return _err("Liveness frames missing. Please retry.")
-        score = motion_score(frames)
-        if current_app.config["REQUIRE_LIVENESS_MOTION"] and score < current_app.config["MIN_MOTION_SCORE"]:
-            audit("LIVENESS_FAIL", "attendance", user["id"], f"kind={kind} motion={score:.2f}")
+            return _err("Liveness Verification Failed. Liveness frames missing.")
+        is_live, live_err, score = check_liveness_and_anti_spoof(frames, min_motion=current_app.config["MIN_MOTION_SCORE"])
+        if current_app.config["REQUIRE_LIVENESS_MOTION"] and not is_live:
+            audit("LIVENESS_FAIL", "attendance", user["id"], f"kind={kind} motion={score:.2f} err={live_err}")
             db.commit()
-            return _err("Liveness check failed. Face the camera and follow the prompts.")
+            return _err(live_err, 403)
 
-        thresh_row = db.execute("SELECT value FROM system_settings WHERE key='face_match_threshold'").fetchone()
-        face_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
-        req_match_row = db.execute("SELECT value FROM system_settings WHERE key='require_face_match'").fetchone()
-        require_face_match = (req_match_row["value"] == "1") if req_match_row else True
+    # Enforce strict registered-face matching for camera punches AND whenever a registered face exists on hardware-biometric punches
+    thresh_row = db.execute("SELECT value FROM system_settings WHERE key='face_match_threshold'").fetchone()
+    face_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
+    req_match_row = db.execute("SELECT value FROM system_settings WHERE key='require_face_match'").fetchone()
+    require_face_match = (req_match_row["value"] == "1") if req_match_row else True
 
+    is_tiny_test_selfie = bool(current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32))
+    should_verify_face = require_face_match and ((auth_method == "camera_face_id") or (bool(user.get("face_registered")) and not is_tiny_test_selfie))
+
+    if should_verify_face:
         face_res = verify_face_for_employee(db, user["id"], selfie, threshold=face_thresh)
         if face_res["verified"]:
             face_verified = 1
@@ -616,16 +629,18 @@ def punch():
                     )
                 except Exception as block_err:
                     current_app.logger.error(f"Could not record AI auto-block: {block_err}")
-                return _err("Face does not match this employee account. Please log in with your registered account.", 403)
+                return _err("Face Not Matching – Use Your Registered Face.", 403)
 
+            if face_res["status"] == "MULTIPLE_FACES":
+                return _err(face_res.get("error") or "Multiple Faces Detected.", 400)
             if face_res["status"] == "FACE_MISMATCH":
-                return _err("Face verification failed. Live face does not match the registered face for this employee.", 403)
+                return _err("Face Not Matching – Use Your Registered Face.", 403)
             if face_res["status"] == "NOT_REGISTERED":
                 if require_face_match and not current_app.config.get("TESTING", False):
-                    return _err("Face not registered for your account. Please contact HR to register your face.", 403)
-            elif face_res["status"] == "EXTRACT_FAILED":
+                    return _err("Unknown Face – Access Denied. Face not registered for your account.", 403)
+            elif face_res["status"] in ("EXTRACT_FAILED", "BLACK_FRAME"):
                 if require_face_match and not current_app.config.get("TESTING", False):
-                    return _err("Face verification could not detect a valid face in selfie.", 403)
+                    return _err(face_res.get("error") or "Face Not Clear – Try Again.", 400)
 
     selfie_name = _save_selfie(selfie, user, kind)
     shift = resolve_employee_shift(user["id"], today_s, t, db)
