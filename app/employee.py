@@ -684,7 +684,7 @@ def theme_settings():
     db = get_db()
     pref = db.execute("SELECT theme_name, theme_mode, custom_colors FROM user_preferences WHERE user_id=?", (g.user["id"],)).fetchone()
     current_theme = pref["theme_name"] if pref else (g.user.get("theme_name") or "default_blue")
-    current_mode = pref["theme_mode"] if pref else (g.user.get("theme_mode") or "light")
+    current_mode = pref["theme_mode"] if pref else (g.user.get("theme_mode") or "system")
     import json
     custom_colors = {}
     if current_theme == "custom" and pref and pref["custom_colors"]:
