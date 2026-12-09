@@ -17,6 +17,7 @@ async function postJSON(url, data) {
   const tok = csrf();
   const bodyObj = Object.assign({}, data || {}, { csrf_token: tok });
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': tok }, body: JSON.stringify(bodyObj) });
+  if (typeof window.__sbgClearPrefetch === 'function') window.__sbgClearPrefetch();
   let j = {}; try { j = await r.json(); } catch (e) {}
   return j;
 }
@@ -880,6 +881,8 @@ if (document.readyState === 'loading') {
 // ==========================================================================
 (function() {
   const prefetchCache = new Map();
+  window.__sbgClearPrefetch = () => prefetchCache.clear();
+  document.addEventListener('submit', () => prefetchCache.clear(), true);
   let progressBar = null;
   let progressTimer = null;
 
@@ -948,7 +951,7 @@ if (document.readyState === 'loading') {
       if (cleanUrl === window.location.pathname + window.location.search) return;
 
       const cached = prefetchCache.get(cleanUrl);
-      if (cached && (Date.now() - cached.ts < 60000)) return;
+      if (cached && (Date.now() - cached.ts < 15000)) return;
 
       const fetchPromise = fetch(cleanUrl, {
         priority: 'low',
@@ -959,11 +962,12 @@ if (document.readyState === 'loading') {
     } catch (e) {}
   }
 
-  // Gently pre-warm top 4 primary navigation links without flooding serverless backend
+  // Gently pre-warm top 3 primary navigation links without competing with active render
   function prewarmNav() {
-    const links = Array.from(document.querySelectorAll('nav.nav a[href], .brand[href]')).slice(0, 4);
+    if (navigator.connection && navigator.connection.saveData) return;
+    const links = Array.from(document.querySelectorAll('nav.nav a[href], .brand[href]')).slice(0, 3);
     links.forEach((a, idx) => {
-      setTimeout(() => prefetchUrl(a.getAttribute('href')), idx * 180);
+      setTimeout(() => prefetchUrl(a.getAttribute('href')), 400 + idx * 450);
     });
   }
 
@@ -988,6 +992,7 @@ if (document.readyState === 'loading') {
 
   // Instant SPA Navigation
   async function navigateInstant(url, push = true) {
+    if (typeof closeMobileNav === 'function') closeMobileNav();
     startProgress();
     const mainWrap = document.querySelector('main.wrap');
     if (mainWrap) mainWrap.classList.add('instant-loading');
@@ -997,7 +1002,7 @@ if (document.readyState === 'loading') {
 
     let html = null;
     const cached = prefetchCache.get(cleanUrl);
-    if (cached && (Date.now() - cached.ts < 60000)) {
+    if (cached && (Date.now() - cached.ts < 15000)) {
       html = await cached.promise;
     }
 
@@ -1106,6 +1111,63 @@ if (document.readyState === 'loading') {
       navigateInstant(e.state.url, false);
     } else {
       navigateInstant(window.location.href, false);
+    }
+  });
+
+  // Smooth Background Auto-Refresh (keeps dashboards, approvals & attendance live without jarring reloads)
+  const AUTO_REFRESH_SKIP = ['/punch', '/face-change', '/onboarding-face', '/theme', '/login', '/hr/powerbi-dashboard'];
+  let lastRefreshTs = Date.now();
+
+  function canSmoothRefresh() {
+    if (document.hidden) return false;
+    const p = window.location.pathname;
+    if (AUTO_REFRESH_SKIP.some(skip => p === skip || p.startsWith(skip))) return false;
+    const active = document.activeElement;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return false;
+    if (document.querySelector('.modal.open, .modal-backdrop.open, [role="dialog"][style*="flex"]')) return false;
+    return true;
+  }
+
+  async function smoothRefreshCurrentPage() {
+    if (!canSmoothRefresh()) return;
+    const mainEl = document.querySelector('main.wrap');
+    if (!mainEl) return;
+    try {
+      const resp = await fetch(window.location.pathname + window.location.search, {
+        headers: { 'X-Requested-With': 'InstantNav', 'Cache-Control': 'no-cache' }
+      });
+      if (!resp.ok) return;
+      const html = await resp.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const pageScripts = doc.querySelectorAll('body > script[src]:not([src*="app.js"]), body > script:not([src])');
+      const newMain = doc.querySelector('main.wrap');
+      if (!newMain || pageScripts.length > 0) return;
+      if (newMain.innerHTML !== mainEl.innerHTML) {
+        const scrollY = window.scrollY;
+        mainEl.innerHTML = newMain.innerHTML;
+        initTheme();
+        window.scrollTo({ top: scrollY, behavior: 'instant' });
+      }
+      lastRefreshTs = Date.now();
+    } catch (e) {}
+  }
+
+  setInterval(() => {
+    if (Date.now() - lastRefreshTs >= 30000) {
+      smoothRefreshCurrentPage();
+    }
+  }, 30000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastRefreshTs >= 15000) {
+      smoothRefreshCurrentPage();
+    }
+  });
+
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) {
+      prefetchCache.clear();
+      smoothRefreshCurrentPage();
     }
   });
 })();
