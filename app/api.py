@@ -590,7 +590,8 @@ def punch():
             current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32)
         ):
             thresh_row = db.execute("SELECT value FROM system_settings WHERE key='face_match_threshold'").fetchone()
-            face_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
+            raw_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
+            face_thresh = min(max(raw_thresh, 0.62), 0.75)
             face_res = verify_face_for_employee(db, user["id"], selfie, threshold=face_thresh)
             if face_res["verified"]:
                 face_verified = 1
@@ -652,7 +653,8 @@ def punch():
     # Enforce strict registered-face matching for camera Face ID punches;
     # hardware biometric punches (iPhone Face ID / Android Biometric) are verified by device passkey + AI buddy-punch defense.
     thresh_row = db.execute("SELECT value FROM system_settings WHERE key='face_match_threshold'").fetchone()
-    face_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
+    raw_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
+    face_thresh = min(max(raw_thresh, 0.62), 0.75)
     req_match_row = db.execute("SELECT value FROM system_settings WHERE key='require_face_match'").fetchone()
     require_face_match = (req_match_row["value"] == "1") if req_match_row else True
 
@@ -1183,6 +1185,12 @@ def save_theme():
         custom_colors=json.loads(custom_colors_str) if custom_colors_str else None,
         message="Theme saved successfully"
     )
+
+
+@bp.get("/health")
+def api_health():
+    """Public health check endpoint for Render/Cloud monitoring."""
+    return jsonify(ok=True, status="healthy")
 
 
 @bp.post("/face/verify-pair")
