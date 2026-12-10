@@ -283,7 +283,7 @@ def _resolve_image_path(filename: str):
     return None
 
 
-def check_cross_punch_buddy_face_realtime(db, live_img, emp_id: int, date_str: str = None, device_credential_id: str = None) -> dict:
+def check_cross_punch_buddy_face_realtime(db, live_img, emp_id: int, date_str: str = None, device_credential_id: str = None, device_only: bool = False) -> dict:
     """Real-Time Cross-Punch Buddy Face & Biometric Defense:
     Executed before ANY attendance punch (both WebAuthn and camera-based).
     Compares the incoming live camera selfie against:
@@ -333,6 +333,9 @@ def check_cross_punch_buddy_face_realtime(db, live_img, emp_id: int, date_str: s
                     f"Buddy punch / device sharing rejected."
                 )
             }
+
+    if device_only:
+        return {"violation": False}
 
     # 2. Extract multi-scale invariant candidate vectors from incoming live image
     try:

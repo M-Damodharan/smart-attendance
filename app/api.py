@@ -483,7 +483,11 @@ def punch():
         if (isinstance(webauthn_assertion_data, dict))
         else None
     )
-    cross_check = check_cross_punch_buddy_face_realtime(db, selfie, user["id"], today_s, device_credential_id=device_cred_check)
+    cross_check = check_cross_punch_buddy_face_realtime(
+        db, selfie, user["id"], today_s,
+        device_credential_id=device_cred_check,
+        device_only=bool(webauthn_assertion_data)
+    )
     if cross_check.get("violation"):
         other = cross_check.get("other_emp") or {}
         other_name = other.get("name", "another employee")
