@@ -22,12 +22,15 @@
   // Check employee device enrollment status
   async function checkDeviceStatus() {
     try {
-      const hasBio = Boolean(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
+      let hasBio = Boolean(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
+      if (hasBio && window.WebAuthnHelper && typeof window.WebAuthnHelper.isPlatformAuthenticatorReady === 'function') {
+        hasBio = await window.WebAuthnHelper.isPlatformAuthenticatorReady();
+      }
       if (!hasBio) {
         isWebAuthnEnrolled = false;
         const banner = $('device-unregistered-banner');
         if (banner) banner.style.display = 'none';
-        setStep('st-faceid', 'ok', 'Live Camera Face Liveness ready', 'faceid-text');
+        setStep('st-faceid', 'ok', 'Live Camera Face ID ready', 'faceid-text');
         return;
       }
       const res = await fetch('/api/webauthn/status');
@@ -535,9 +538,29 @@
       }
       const selfie = selfieObj.dataUrl;
 
-      // 3. Step 1: Phone Biometric Authentication (Android BiometricPrompt / Apple Face ID & Touch ID)
+      // 3. Phone Biometric Authentication (Android BiometricPrompt / Apple Face ID & Touch ID)
+      //    with automatic multi-device registration & Live Camera Face ID fallback for Android phones
       let webauthnAssertion = null;
       let useLiveCameraFallback = !(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
+      if (!useLiveCameraFallback && window.WebAuthnHelper && typeof window.WebAuthnHelper.isPlatformAuthenticatorReady === 'function') {
+        try {
+          const ready = await window.WebAuthnHelper.isPlatformAuthenticatorReady();
+          if (!ready) useLiveCameraFallback = true;
+        } catch (e) {
+          useLiveCameraFallback = true;
+        }
+      }
+
+      const isAndroidClient = Boolean(window.AndroidBiometricBridge) || /Android/i.test(navigator.userAgent || '');
+      const shouldFallbackToCamera = (err) => {
+        const msg = String((err && err.message) || '');
+        const name = String((err && err.name) || '');
+        if (name === 'NotSupportedError' || name === 'SecurityError' || name === 'UnknownError') return true;
+        if (/not supported|no hardware|unavailable|no biometric|setup required|enroll|not ready|no credentials|timed out|timeout/i.test(msg)) return true;
+        // On Android, if hardware biometric fails for any non-user-cancel reason, use Live Camera Face ID
+        if (isAndroidClient && !/cancel/i.test(msg)) return true;
+        return false;
+      };
 
       if (!useLiveCameraFallback) {
         if (!isWebAuthnEnrolled) {
@@ -548,9 +571,8 @@
             checkDeviceStatus();
           } catch (enrollErr) {
             const msg = String(enrollErr && enrollErr.message || '');
-            const name = String(enrollErr && enrollErr.name || '');
-            if (name === 'NotSupportedError' || /not supported|no hardware|unavailable|no biometric/i.test(msg)) {
-              console.warn('Hardware biometrics unavailable, falling back to live camera liveness:', enrollErr);
+            if (shouldFallbackToCamera(enrollErr)) {
+              console.warn('Hardware biometrics unavailable, falling back to live camera Face ID:', enrollErr);
               useLiveCameraFallback = true;
             } else {
               console.warn('Auto-enroll cancelled or failed:', enrollErr);
@@ -582,10 +604,15 @@
                 if (video && video.paused) {
                   try { await video.play(); } catch(e){}
                 }
-                throw new Error('Biometric verification failed: ' + (retryErr.message || 'Cancelled by user'));
+                if (shouldFallbackToCamera(retryErr)) {
+                  console.warn('Retry biometric unavailable, falling back to live camera Face ID:', retryErr);
+                  useLiveCameraFallback = true;
+                } else {
+                  throw new Error('Biometric verification failed: ' + (retryErr.message || 'Cancelled by user'));
+                }
               }
-            } else if (errName === 'NotSupportedError' || /not supported|no hardware|unavailable|no biometric/i.test(errMsg)) {
-              console.warn('Hardware biometrics unavailable during assertion, falling back to live camera liveness:', authErr);
+            } else if (shouldFallbackToCamera(authErr)) {
+              console.warn('Hardware biometrics unavailable during assertion, falling back to live camera Face ID:', authErr);
               useLiveCameraFallback = true;
             } else {
               console.warn('Biometric assertion failed or cancelled:', authErr);

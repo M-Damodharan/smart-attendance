@@ -52,6 +52,25 @@ window.WebAuthnHelper = (() => {
     return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
   }
 
+  async function isPlatformAuthenticatorReady() {
+    if (window.AndroidBiometricBridge && typeof window.AndroidBiometricBridge.isBiometricAvailable === 'function') {
+      try {
+        return Boolean(window.AndroidBiometricBridge.isBiometricAvailable());
+      } catch (e) {
+        return false;
+      }
+    }
+    if (!isSupported()) return false;
+    if (window.PublicKeyCredential && typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+      try {
+        return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      } catch (e) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function getDeviceModelName() {
     if (window.AndroidBiometricBridge) return 'Android Phone (Native Face ID)';
     const ua = navigator.userAgent;
@@ -276,6 +295,7 @@ window.WebAuthnHelper = (() => {
 
   return {
     isSupported,
+    isPlatformAuthenticatorReady,
     getDeviceModelName,
     enrollDevice,
     getPunchAssertion
