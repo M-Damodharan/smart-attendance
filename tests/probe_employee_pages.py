@@ -4,7 +4,7 @@ import urllib.error
 import http.cookiejar
 import re
 
-BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))

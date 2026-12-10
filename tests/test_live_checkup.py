@@ -19,7 +19,7 @@ from app.turso_db import connect_turso
 TOKEN_FILE = os.path.join(BASE_DIR, "instance", ".turso_token")
 TURSO_HOST = "sbg-attendance-m-damodharan.aws-ap-south-1.turso.io"
 
-LIVE_BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+LIVE_BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 
 passed_checks = []
 failed_checks = []

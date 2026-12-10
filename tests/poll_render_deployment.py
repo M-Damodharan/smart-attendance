@@ -4,7 +4,7 @@ import http.cookiejar
 import re
 import time
 
-BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 
 print("Waiting for Render to finish deploying latest commit e1032f2...")
 

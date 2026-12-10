@@ -7,7 +7,7 @@ print("Waiting for Render deployment of commit 5e9dbc4 (new security headers)...
 for attempt in range(1, 35):
     try:
         req = urllib.request.Request(
-            "https://smart-attendance-u7e6.onrender.com/login",
+            "https://smart-attendance-one-omega.vercel.app/login",
             headers={"User-Agent": "SecurityProbe/1.0"}
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
@@ -35,7 +35,7 @@ print("\n--- Testing Live Security Defenses Against Attacks ---")
 # 1. SQL Injection Probe
 try:
     bad_req = urllib.request.Request(
-        "https://smart-attendance-u7e6.onrender.com/login?search=%27+UNION+SELECT+*+FROM+employees+--",
+        "https://smart-attendance-one-omega.vercel.app/login?search=%27+UNION+SELECT+*+FROM+employees+--",
         headers={"User-Agent": "SecurityProbe/1.0"}
     )
     urllib.request.urlopen(bad_req, timeout=10)
@@ -46,7 +46,7 @@ except urllib.error.HTTPError as e:
 # 2. XSS Probe
 try:
     bad_req = urllib.request.Request(
-        "https://smart-attendance-u7e6.onrender.com/login?test=%3Cscript%3Ealert(1)%3C/script%3E",
+        "https://smart-attendance-one-omega.vercel.app/login?test=%3Cscript%3Ealert(1)%3C/script%3E",
         headers={"User-Agent": "SecurityProbe/1.0"}
     )
     urllib.request.urlopen(bad_req, timeout=10)
@@ -57,7 +57,7 @@ except urllib.error.HTTPError as e:
 # 3. Path Traversal Probe
 try:
     bad_req = urllib.request.Request(
-        "https://smart-attendance-u7e6.onrender.com/login?file=../../../../etc/passwd",
+        "https://smart-attendance-one-omega.vercel.app/login?file=../../../../etc/passwd",
         headers={"User-Agent": "SecurityProbe/1.0"}
     )
     urllib.request.urlopen(bad_req, timeout=10)
@@ -68,7 +68,7 @@ except urllib.error.HTTPError as e:
 # 4. Unauthenticated Admin Route Probe
 try:
     bad_req = urllib.request.Request(
-        "https://smart-attendance-u7e6.onrender.com/hr/settings",
+        "https://smart-attendance-one-omega.vercel.app/hr/settings",
         headers={"User-Agent": "SecurityProbe/1.0"}
     )
     urllib.request.urlopen(bad_req, timeout=10)
@@ -80,7 +80,7 @@ except urllib.error.HTTPError as e:
 # 5. Health Check
 try:
     req = urllib.request.Request(
-        "https://smart-attendance-u7e6.onrender.com/healthz",
+        "https://smart-attendance-one-omega.vercel.app/healthz",
         headers={"User-Agent": "SecurityProbe/1.0"}
     )
     with urllib.request.urlopen(req, timeout=10) as resp:

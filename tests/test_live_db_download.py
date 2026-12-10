@@ -5,7 +5,7 @@ import http.cookiejar
 import re
 import json
 
-BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 
 cj = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))

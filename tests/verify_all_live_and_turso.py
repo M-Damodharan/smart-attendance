@@ -35,7 +35,7 @@ for sh in c.execute("SELECT id, name, start_time, end_time, grace_min FROM shift
 print("\n" + "=" * 60)
 print("2. TESTING LIVE PRODUCTION RENDER ENDPOINTS")
 print("=" * 60)
-LIVE_BASE = "https://smart-attendance-u7e6.onrender.com"
+LIVE_BASE = "https://smart-attendance-one-omega.vercel.app"
 
 endpoints_to_check = [
     ("/", "Landing Page"),

@@ -4,11 +4,11 @@ import re
 
 s = requests.Session()
 t0 = time.time()
-r = s.get("https://smart-attendance-u7e6.onrender.com/login/staff")
+r = s.get("https://smart-attendance-one-omega.vercel.app/login/staff")
 csrf = re.search(r'name="csrf_token"\s+value="([^"]+)"', r.text).group(1)
 t1 = time.time()
 
-r2 = s.post("https://smart-attendance-u7e6.onrender.com/login/staff", data={
+r2 = s.post("https://smart-attendance-one-omega.vercel.app/login/staff", data={
     "emp_code": "HR001",
     "password": "damo12345",
     "login_type": "staff",

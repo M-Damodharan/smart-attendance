@@ -5,7 +5,7 @@ import re
 print("Monitoring live Render deployment for commit e4dd0ca...")
 for i in range(1, 40):
     try:
-        req = urllib.request.Request("https://smart-attendance-u7e6.onrender.com/login/staff", headers={"User-Agent": "DeployCheck/1.0"})
+        req = urllib.request.Request("https://smart-attendance-one-omega.vercel.app/login/staff", headers={"User-Agent": "DeployCheck/1.0"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             html = resp.read().decode("utf-8")
             if "Signing in..." in html:

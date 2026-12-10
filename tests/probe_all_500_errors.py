@@ -4,7 +4,7 @@ import urllib.parse
 import http.cookiejar
 import re
 
-BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 
 print("=" * 60)
 print("PROBING ALL PUBLIC AND AUTHENTICATED PAGES FOR HTTP 500 ERRORS")

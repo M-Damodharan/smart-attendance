@@ -400,7 +400,7 @@ class TestTwentyVerificationPoints(unittest.TestCase):
 
     # 16. Test website and app after deployment updates
     def test_16_deployment_updates(self):
-        url = "https://smart-attendance-u7e6.onrender.com/healthz"
+        url = "https://smart-attendance-one-omega.vercel.app/healthz"
         live_status = "Cloud Ready"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Tester/1.0"})

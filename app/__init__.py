@@ -187,13 +187,17 @@ def create_app(test_config=None):
 
 
 def _start_keep_alive(app):
-    """Periodically pings cloud health endpoint to prevent Render free-tier idle spin-down."""
+    """Periodically pings cloud health endpoint when running on a stateful container."""
     import os
     import threading
     import time
     import urllib.request
 
-    ext_url = os.environ.get("RENDER_EXTERNAL_URL") or "https://smart-attendance-u7e6.onrender.com"
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+        return
+
+    vercel_url = f"https://{os.environ['VERCEL_URL']}" if os.environ.get("VERCEL_URL") else "https://smart-attendance-one-omega.vercel.app"
+    ext_url = os.environ.get("RENDER_EXTERNAL_URL") or vercel_url
     target = f"{ext_url.rstrip('/')}/healthz"
 
     def _loop():

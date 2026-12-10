@@ -7,7 +7,7 @@ print("Polling live Render until new commit 0013892 is deployed...")
 for i in range(1, 40):
     try:
         s = requests.Session()
-        r = s.get("https://smart-attendance-u7e6.onrender.com/login/staff", timeout=10)
+        r = s.get("https://smart-attendance-one-omega.vercel.app/login/staff", timeout=10)
         csrf = None
         for l in r.text.splitlines():
             if 'name="csrf_token"' in l or 'name="csrf"' in l:
@@ -17,7 +17,7 @@ for i in range(1, 40):
                     break
 
         res_login = s.post(
-            "https://smart-attendance-u7e6.onrender.com/login/staff",
+            "https://smart-attendance-one-omega.vercel.app/login/staff",
             data={
                 "emp_code": "HR001",
                 "password": "password123",
@@ -27,7 +27,7 @@ for i in range(1, 40):
             timeout=10,
         )
 
-        res_settings = s.get("https://smart-attendance-u7e6.onrender.com/hr/settings", timeout=10)
+        res_settings = s.get("https://smart-attendance-one-omega.vercel.app/hr/settings", timeout=10)
         html = res_settings.text
 
         if "quick-gps-btn" in html and "Save & Set Location" in html:

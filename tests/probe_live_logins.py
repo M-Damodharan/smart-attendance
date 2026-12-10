@@ -3,7 +3,7 @@ import urllib.parse
 import http.cookiejar
 import re
 
-BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 
 test_credentials = [
     ("HR001", "damo12345", "staff"),

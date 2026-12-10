@@ -1,7 +1,7 @@
 import time
 import requests
 
-BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 session = requests.Session()
 
 print("--- MEASURING LIVE RELOAD SPEEDS ON RENDER ---")

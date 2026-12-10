@@ -3,7 +3,7 @@ import time
 
 for i in range(1, 15):
     try:
-        url = f"https://smart-attendance-u7e6.onrender.com/static/js/punch.js?_={int(time.time())}"
+        url = f"https://smart-attendance-one-omega.vercel.app/static/js/punch.js?_={int(time.time())}"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=8) as r:
             js = r.read().decode("utf-8")

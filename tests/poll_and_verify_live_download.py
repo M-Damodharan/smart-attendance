@@ -7,7 +7,7 @@ import time
 import zipfile
 import io
 
-BASE_URL = "https://smart-attendance-u7e6.onrender.com"
+BASE_URL = "https://smart-attendance-one-omega.vercel.app"
 
 print("=" * 60)
 print("POLLING RENDER DEPLOYMENT & VERIFYING ALL DOWNLOAD ENDPOINTS")

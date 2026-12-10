@@ -6,7 +6,7 @@ import re
 
 cj = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
-base_url = "https://smart-attendance-u7e6.onrender.com"
+base_url = "https://smart-attendance-one-omega.vercel.app"
 
 print("Waiting for Render deployment to complete...", flush=True)
 
