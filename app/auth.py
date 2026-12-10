@@ -575,7 +575,7 @@ def onboarding_face():
 
         ok, msg, other_emp = register_face_for_employee(db, g.user["id"], img_input, registered_by_id=g.user["id"])
         if ok:
-            flash("Face ID registered successfully with Two-Image verification! Your attendance punches are now active.", "ok")
+            flash("Face Matched – Registration Successful.", "ok")
             return redirect(url_for("emp.punch"))
         else:
             flash(msg, "err")

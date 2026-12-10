@@ -406,7 +406,7 @@
   {% block content %}{% endblock %}
 </main>
 
-{% if g.user %}
+{% if g.user and request.endpoint not in ('emp.punch', 'auth.onboarding_face') %}
 <!-- AI Attendance Assistant FAB & Modal -->
 <button type="button" id="ai-assistant-toggle" class="ai-fab-btn" onclick="toggleAIChat(true)" aria-label="Open AI Attendance Assistant" title="Ask AI Attendance Assistant">
   <span class="ai-fab-icon">

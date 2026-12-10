@@ -301,7 +301,10 @@
   // ---------- Camera
   async function startCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return setStep('st-cam', 'bad', 'Camera needs HTTPS (or localhost)', 'cam-text');
+      const msg = 'Camera Permission Denied – Enable camera access (HTTPS required).';
+      setStep('st-cam', 'bad', msg, 'cam-text');
+      showFaceNotClearModal(msg);
+      return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -311,9 +314,11 @@
       video.srcObject = stream;
       await video.play();
       camReady = true;
-      setStep('st-cam', 'ok', 'Front camera selfie ready', 'cam-text');
+      setStep('st-cam', 'ok', 'Front camera ready (Step 2)', 'cam-text');
     } catch (e) {
-      setStep('st-cam', 'bad', 'Camera permission denied or unavailable', 'cam-text');
+      const msg = 'Camera Permission Denied – Enable camera access.';
+      setStep('st-cam', 'bad', msg, 'cam-text');
+      showFaceNotClearModal(msg);
     }
     refresh();
   }
@@ -424,12 +429,20 @@
 
   function showFaceNotClearModal(msg) {
     const modal = $('face-not-clear-modal');
+    const titleEl = $('face-not-clear-title');
     const msgEl = $('face-not-clear-msg');
     if (modal) {
-      if (msgEl && msg) {
-        const cleanMsg = msg.replace(/^Face not clear:\s*/i, '');
+      const cleanMsg = (msg || 'Face Not Clear – Please look directly at the camera.').replace(/^Face not clear:\s*/i, '');
+      const lower = cleanMsg.toLowerCase();
+      if (titleEl) {
+        if (lower.includes('multiple faces')) titleEl.textContent = 'Multiple Faces Detected';
+        else if (lower.includes('no face detected')) titleEl.textContent = 'No Face Detected';
+        else if (lower.includes('not matching')) titleEl.textContent = 'Face Not Matching';
+        else if (lower.includes('camera permission')) titleEl.textContent = 'Camera Permission Denied';
+        else titleEl.textContent = 'Face Not Clear';
+      }
+      if (msgEl) {
         msgEl.innerHTML = `<span style="font-size:1.02rem;font-weight:800;color:#ef4444;display:block;margin-bottom:6px">⚠️ ${cleanMsg}</span>` +
-          `<b style="font-size:0.96rem;color:var(--text-main);display:block;margin-bottom:4px">Please go to a brighter place with good lighting.</b>` +
           `<div style="color:var(--text-muted);font-size:0.83rem">Attendance punch was NOT recorded.</div>`;
       }
       modal.style.display = 'flex';
@@ -500,18 +513,17 @@
         try { await video.play(); } catch(e){}
       }
 
-      // 2. Capture live attendance selfie snapshot with face clarity check
-      promptEl.textContent = 'Checking face clarity & lighting…';
-      await sleep(100);
-      let selfieObj = grab(480, 360, 0.85);
+      // 2. Capture live attendance selfie snapshot with fast face clarity check (no artificial delay)
+      promptEl.textContent = 'Step 2/2: Checking face clarity & lighting…';
+      let selfieObj = grab(480, 360, 0.80);
 
-      // If camera frame was settling or auto-exposing, retry once after 150ms
+      // If camera frame was settling, retry once after 80ms
       if (!selfieObj.clarity.isClear) {
         if (video && video.paused) {
           try { await video.play(); } catch(e){}
         }
-        await sleep(150);
-        selfieObj = grab(480, 360, 0.85);
+        await sleep(80);
+        selfieObj = grab(480, 360, 0.80);
       }
 
       // Face Not Clear / Dark -> POP-UP modal and DO NOT TAKE PUNCH!
@@ -523,20 +535,17 @@
       }
       const selfie = selfieObj.dataUrl;
 
-      // 3. Phone Biometric Authentication (Android BiometricPrompt / Apple Face ID & Touch ID)
-      //    with automatic multi-device registration & Live Camera Liveness fallback for Android browsers
+      // 3. Step 1: Phone Biometric Authentication (Android BiometricPrompt / Apple Face ID & Touch ID)
       let webauthnAssertion = null;
       let useLiveCameraFallback = !(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
 
       if (!useLiveCameraFallback) {
         if (!isWebAuthnEnrolled) {
-          promptEl.textContent = 'Setting up Phone Biometrics… Please authenticate with fingerprint or face.';
+          promptEl.textContent = 'Step 1/2: Binding Phone Biometrics…';
           try {
             await window.WebAuthnHelper.enrollDevice();
             isWebAuthnEnrolled = true;
             checkDeviceStatus();
-            promptEl.textContent = 'Phone bound! Verifying attendance punch…';
-            await sleep(400);
           } catch (enrollErr) {
             const msg = String(enrollErr && enrollErr.message || '');
             const name = String(enrollErr && enrollErr.name || '');
@@ -551,14 +560,13 @@
         }
 
         if (!useLiveCameraFallback) {
-          promptEl.textContent = 'Authenticating Phone Biometrics (Fingerprint / Face ID)…';
+          promptEl.textContent = 'Step 1/2: Verify Fingerprint / Face ID…';
           try {
             webauthnAssertion = await window.WebAuthnHelper.getPunchAssertion();
-            promptEl.textContent = 'Biometric verified! Processing attendance…';
+            promptEl.textContent = 'Biometric verified! Recording attendance…';
             if (video && video.paused) {
               try { await video.play(); } catch(e){}
             }
-            await sleep(200);
           } catch (authErr) {
             const errMsg = String(authErr && authErr.message || '');
             const errName = String(authErr && authErr.name || '');
@@ -568,9 +576,8 @@
                 await window.WebAuthnHelper.enrollDevice();
                 isWebAuthnEnrolled = true;
                 checkDeviceStatus();
-                await sleep(300);
                 webauthnAssertion = await window.WebAuthnHelper.getPunchAssertion();
-                promptEl.textContent = 'Biometric verified! Processing attendance…';
+                promptEl.textContent = 'Biometric verified! Recording attendance…';
               } catch (retryErr) {
                 if (video && video.paused) {
                   try { await video.play(); } catch(e){}

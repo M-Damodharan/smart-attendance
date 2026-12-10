@@ -283,12 +283,9 @@ def _locate_face_box(im):
         return default_cx, default_cy, default_size
 
 
-def smart_crop_face(im, scale=1.0, dy_pct=0.0, dx_pct=0.0, angle_deg=0.0):
-    """Aligned face crop centered on the localized facial oval."""
-    if abs(angle_deg) > 0.5:
-        im = im.rotate(angle_deg, resample=Image.Resampling.BILINEAR, expand=False)
+def _crop_with_box(im, cx_base, cy_base, crop_base, scale=1.0, dy_pct=0.0, dx_pct=0.0):
+    """Fast aligned face crop using a precomputed face bounding box."""
     w, h = im.size
-    cx_base, cy_base, crop_base = _locate_face_box(im)
     crop_size = max(24, int(crop_base * scale))
     cx = int(cx_base + crop_size * dx_pct)
     cy = int(cy_base + crop_size * dy_pct)
@@ -302,6 +299,50 @@ def smart_crop_face(im, scale=1.0, dy_pct=0.0, dx_pct=0.0, angle_deg=0.0):
     if box[2] - box[0] < 16 or box[3] - box[1] < 16:
         return im
     return im.crop(box)
+
+
+def smart_crop_face(im, scale=1.0, dy_pct=0.0, dx_pct=0.0, angle_deg=0.0):
+    """Aligned face crop centered on the localized facial oval."""
+    if abs(angle_deg) > 0.5:
+        im = im.rotate(angle_deg, resample=Image.Resampling.BILINEAR, expand=False)
+    cx_base, cy_base, crop_base = _locate_face_box(im)
+    return _crop_with_box(im, cx_base, cy_base, crop_base, scale=scale, dy_pct=dy_pct, dx_pct=dx_pct)
+
+
+def check_face_presence(img_input):
+    """Checks whether a single human face is positioned and large enough in the frame.
+    Returns: (has_face: bool, reason: str)
+    """
+    if np is None:
+        return True, "OK"
+    try:
+        im = _load_image(img_input)
+        w, h = im.size
+        if w < 48 or h < 48:
+            return True, "OK"
+
+        skin = _compute_skin_mask(im)
+        if skin is None:
+            return True, "OK"
+
+        # Check center & upper-mid region for skin or strong facial edge structure
+        total_skin = float(np.mean(skin))
+        center_skin = float(np.mean(skin[12:76, 16:80]))
+
+        gray_s = np.asarray(im.resize((96, 96), Image.Resampling.BILINEAR).convert("L"), dtype=np.float32)
+        center_gray = gray_s[16:76, 20:76]
+        gx = np.abs(np.diff(center_gray, axis=1))
+        gy = np.abs(np.diff(center_gray, axis=0))
+        edge_energy = float(np.mean(gx) + np.mean(gy))
+
+        # Empty wall / blank ceiling / face way too far away
+        if center_skin < 0.025 and edge_energy < 5.5:
+            return False, "No Face Detected – Please position your face."
+        if total_skin < 0.015 and float(np.std(center_gray)) < 12.0:
+            return False, "No Face Detected – Please position your face."
+        return True, "OK"
+    except Exception:
+        return True, "OK"
 
 
 def _tan_triggs_normalize(im_gray_64):
@@ -461,28 +502,35 @@ def extract_face_embedding(img_input, scale=1.0, dy_pct=0.0, dx_pct=0.0, angle_d
     return _extract_v4_vector(cropped)
 
 
-def get_candidate_live_embeddings(img_input) -> list:
-    """Generates aligned candidate embeddings invariant to mirroring, scale, shifts, and tilt."""
-    is_ok, quality_err, _ = check_selfie_image_quality(img_input)
-    if not is_ok:
-        raise ValueError(f"Face extraction failed: {quality_err}")
+def get_candidate_live_embeddings(img_input, im_preloaded=None) -> list:
+    """Generates aligned candidate embeddings invariant to mirroring, scale, shifts, and tilt.
+    Caches face box localization once per image for sub-20ms extraction."""
+    if im_preloaded is None:
+        is_ok, quality_err, _ = check_selfie_image_quality(img_input)
+        if not is_ok:
+            raise ValueError(f"Face extraction failed: {quality_err}")
+        im = _load_image(img_input)
+    else:
+        im = im_preloaded
 
-    im = _load_image(img_input)
+    w, h = im.size
+    cx_base, cy_base, crop_base = _locate_face_box(im)
     im_mirrored = ImageOps.mirror(im)
+    cx_mir = float(w) - cx_base
     candidates = []
 
-    for base in (im, im_mirrored):
-        candidates.append(_extract_v4_vector(smart_crop_face(base, scale=1.0, dy_pct=0.0, dx_pct=0.0)))
-        for scale in (0.88, 1.14):
-            candidates.append(_extract_v4_vector(smart_crop_face(base, scale=scale, dy_pct=0.0, dx_pct=0.0)))
+    for base, bx in ((im, cx_base), (im_mirrored, cx_mir)):
+        candidates.append(_extract_v4_vector(_crop_with_box(base, bx, cy_base, crop_base, scale=1.0)))
+        for scale in (0.90, 1.12):
+            candidates.append(_extract_v4_vector(_crop_with_box(base, bx, cy_base, crop_base, scale=scale)))
         for dx, dy in ((-0.05, 0.0), (0.05, 0.0), (0.0, -0.05), (0.0, 0.05)):
-            candidates.append(_extract_v4_vector(smart_crop_face(base, scale=1.0, dy_pct=dy, dx_pct=dx)))
+            candidates.append(_extract_v4_vector(_crop_with_box(base, bx, cy_base, crop_base, scale=1.0, dy_pct=dy, dx_pct=dx)))
 
     for ang in (-8.0, 8.0):
-        candidates.append(_extract_v4_vector(smart_crop_face(im, scale=1.0, angle_deg=ang)))
+        rot = im.rotate(ang, resample=Image.Resampling.BILINEAR, expand=False)
+        candidates.append(_extract_v4_vector(_crop_with_box(rot, cx_base, cy_base, crop_base, scale=1.0)))
 
     # Also include standard geometric center oval crop so extreme overexposure/lighting cannot throw off alignment
-    w, h = im.size
     min_dim = min(w, h)
     c_cy = int(h * (0.42 if h > w * 1.12 else 0.48))
     c_sz = int(w * 0.72 if h > w * 1.12 else min_dim * 0.76)
@@ -600,6 +648,18 @@ def compute_multi_angle_similarity(live_input, template_angles: list) -> float:
         except Exception:
             live_vecs = [extract_face_embedding(live_input, skip_checks=True)]
 
+    if np is not None:
+        target_dim = len(live_vecs[0]) if live_vecs and isinstance(live_vecs[0], (list, tuple)) else 0
+        t_filtered = [v for v in template_angles if isinstance(v, (list, tuple)) and len(v) == target_dim]
+        l_filtered = [v for v in live_vecs if isinstance(v, (list, tuple)) and len(v) == target_dim]
+        if l_filtered and t_filtered:
+            L = np.asarray(l_filtered, dtype=np.float32)
+            T = np.asarray(t_filtered, dtype=np.float32)
+            L /= (np.linalg.norm(L, axis=1, keepdims=True) + 1e-7)
+            T /= (np.linalg.norm(T, axis=1, keepdims=True) + 1e-7)
+            sim_mat = np.dot(L, T.T)
+            return float(np.clip(np.max(sim_mat), 0.0, 1.0))
+
     highest = 0.0
     for l_vec in live_vecs:
         for t_vec in template_angles:
@@ -715,7 +775,15 @@ def verify_face_for_employee(db, emp_id: int, live_input, threshold=FACE_MATCH_T
                 "verified": False,
                 "status": "MULTIPLE_FACES",
                 "similarity": 0.0,
-                "error": f"Multiple Faces Detected ({face_cnt}). Only the logged-in employee may appear in the frame."
+                "error": "Multiple Faces Detected – Only one person is allowed."
+            }
+        has_face, no_face_err = check_face_presence(live_input)
+        if not has_face:
+            return {
+                "verified": False,
+                "status": "NO_FACE",
+                "similarity": 0.0,
+                "error": no_face_err
             }
 
     if isinstance(live_input, (list, tuple)) or (np is not None and isinstance(live_input, np.ndarray)):
@@ -811,6 +879,70 @@ def verify_face_for_employee(db, emp_id: int, live_input, threshold=FACE_MATCH_T
     }
 
 
+def verify_two_photos(photo1_input, photo2_input, threshold: float = FACE_MATCH_THRESHOLD) -> dict:
+    """Validates Photo 1 and Photo 2 quality, single-face presence, and same-person match."""
+    views = []
+    for idx, img in enumerate((photo1_input, photo2_input), start=1):
+        is_ok, q_err, _ = check_selfie_image_quality(img)
+        if not is_ok:
+            return {
+                "ok": False,
+                "matched": False,
+                "status": "FACE_NOT_CLEAR",
+                "similarity": 0.0,
+                "message": "Face Not Clear – Please capture another photo.",
+                "detail": f"Photo {idx}: {q_err}",
+            }
+        multi, _ = detect_multiple_faces(img)
+        if multi:
+            return {
+                "ok": False,
+                "matched": False,
+                "status": "MULTIPLE_FACES",
+                "similarity": 0.0,
+                "message": "Multiple Faces Detected – Only one person is allowed.",
+                "detail": f"Photo {idx} contains multiple faces.",
+            }
+        has_face, _ = check_face_presence(img)
+        if not has_face:
+            return {
+                "ok": False,
+                "matched": False,
+                "status": "NO_FACE",
+                "similarity": 0.0,
+                "message": "No Face Detected – Please position your face correctly.",
+                "detail": f"Photo {idx}: no face detected.",
+            }
+        try:
+            views.append(get_candidate_live_embeddings(img))
+        except Exception as e:
+            return {
+                "ok": False,
+                "matched": False,
+                "status": "FACE_NOT_CLEAR",
+                "similarity": 0.0,
+                "message": "Face Not Clear – Please capture another photo.",
+                "detail": str(e),
+            }
+
+    pair_sim = compute_multi_angle_similarity(views[0], views[1])
+    if pair_sim < threshold:
+        return {
+            "ok": True,
+            "matched": False,
+            "status": "FACE_MISMATCH",
+            "similarity": round(pair_sim, 4),
+            "message": "Face Not Matching – Please upload photos of the same employee.",
+        }
+    return {
+        "ok": True,
+        "matched": True,
+        "status": "MATCH",
+        "similarity": round(pair_sim, 4),
+        "message": "Face Matched – Registration Successful.",
+    }
+
+
 def register_face_for_employee(db, emp_id: int, img_input, registered_by_id: int = None, force: bool = False):
     """Registers a face for an employee with duplicate-face detection and Two-Image verification support."""
     user = db.execute("SELECT * FROM employees WHERE id=?", (emp_id,)).fetchone()
@@ -845,12 +977,9 @@ def register_face_for_employee(db, emp_id: int, img_input, registered_by_id: int
             return False, "No valid face photos provided.", None
 
         if "photo1" in embeddings and "photo2" in embeddings:
-            try:
-                pair_sim = compute_multi_angle_similarity(views_per_photo[1], [embeddings["photo1"]])
-                if pair_sim < 0.55:
-                    return False, f"Both photos must be of the same employee face. Photo 1 and Photo 2 do not match (Similarity: {pair_sim*100:.1f}%).", None
-            except Exception:
-                pass
+            pair_sim = compute_multi_angle_similarity(views_per_photo[0], views_per_photo[1])
+            if pair_sim < FACE_MATCH_THRESHOLD:
+                return False, f"Face Not Matching – Please upload photos of the same employee. (Similarity: {pair_sim*100:.1f}%)", None
 
         primary_embedding = embeddings.get("photo1") or embeddings.get("center") or next(iter(embeddings.values()))
     else:

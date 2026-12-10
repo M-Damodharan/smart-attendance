@@ -452,7 +452,7 @@ def punch():
         return _err("Could not read attendance camera photo. Please retry.")
 
     # Mandatory Face Presence, Multi-Face & Lighting Inspection:
-    from .face_engine import check_selfie_image_quality, detect_multiple_faces, check_liveness_and_anti_spoof
+    from .face_engine import check_selfie_image_quality, detect_multiple_faces, check_liveness_and_anti_spoof, check_face_presence
     if not (current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32)):
         is_quality_ok, quality_err, b_mean = check_selfie_image_quality(selfie)
         if not is_quality_ok:
@@ -469,7 +469,16 @@ def punch():
             db.commit()
             return jsonify({
                 "ok": False,
-                "error": "Multiple Faces Detected. Only the logged-in employee may appear in the frame.",
+                "error": "Multiple Faces Detected – Only one person is allowed.",
+                "face_not_clear": True
+            }), 400
+        has_face, no_face_err = check_face_presence(selfie)
+        if not has_face:
+            audit("NO_FACE_REJECTED", "attendance", user["id"], f"kind={kind}")
+            db.commit()
+            return jsonify({
+                "ok": False,
+                "error": no_face_err,
                 "face_not_clear": True
             }), 400
 
@@ -574,6 +583,49 @@ def punch():
         face_verified = 1
         face_sim = 1.0
         device_cred_id = webauthn_assertion.get("id") or (cred_info.get("credential_id") if cred_info else None)
+
+    # Step 2 (Two-Step Verification): Live Face Verification for hardware-biometric punches
+    if auth_method in ("android_biometric", "webauthn_face_id"):
+        if user.get("face_registered") and user.get("face_template") and not (
+            current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32)
+        ):
+            thresh_row = db.execute("SELECT value FROM system_settings WHERE key='face_match_threshold'").fetchone()
+            face_thresh = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else FACE_MATCH_THRESHOLD
+            face_res = verify_face_for_employee(db, user["id"], selfie, threshold=face_thresh)
+            if face_res["verified"]:
+                face_verified = 1
+                face_sim = face_res.get("similarity", 1.0)
+            else:
+                if face_res["status"] == "BOUND_TO_OTHER_ACCOUNT":
+                    other_emp = face_res.get("other_emp")
+                    other_sim = face_res.get("other_similarity", 0.0)
+                    try:
+                        selfie_name = _save_selfie(selfie, user, kind)
+                        other_name = other_emp.get("name") if other_emp else "another employee"
+                        other_code = other_emp.get("emp_code") if other_emp else "other"
+                        block_msg = (
+                            f"AI Buddy Punch Violation: Live face matches registered employee {other_name} ({other_code}) "
+                            f"with {other_sim*100:.1f}% similarity. Account locked pending HR permission."
+                        )
+                        block_employee_account_by_ai(
+                            db, user["id"], reason=block_msg,
+                            target_emp_id=other_emp["id"] if other_emp else None,
+                            similarity=other_sim,
+                            selfie_path=selfie_name,
+                            target_selfie_path=other_emp.get("face_image") if other_emp else None
+                        )
+                    except Exception as block_err:
+                        current_app.logger.error(f"Could not record AI auto-block: {block_err}")
+                    return jsonify({"ok": False, "error": "Face Not Matching – Use Your Registered Face.", "face_not_clear": True}), 403
+                if face_res["status"] == "FACE_MISMATCH":
+                    return jsonify({"ok": False, "error": "Face Not Matching – Use Your Registered Face.", "face_not_clear": True}), 403
+                return jsonify({"ok": False, "error": face_res.get("error") or "Face Not Clear – Please look directly at the camera.", "face_not_clear": True}), 400
+        elif not current_app.config.get("TESTING", False):
+            # Option A user (Phone Biometrics without stored photo template): prevent spoofing another registered employee
+            from .face_engine import find_matching_employee
+            other_match, other_sim = find_matching_employee(db, selfie, exclude_emp_id=user["id"], threshold=FACE_MATCH_THRESHOLD)
+            if other_match:
+                return jsonify({"ok": False, "error": "Face Not Matching – Use Your Registered Face.", "face_not_clear": True}), 403
     else:
         # Live Camera Liveness & Face Verification fallback (used when phone WebAuthn / AndroidBiometricBridge is unavailable)
         if not d.get("token") or not d.get("frames"):
@@ -675,7 +727,7 @@ def punch():
             raise
         return jsonify(
             ok=True,
-            message=f"Checked in for {shift['name']}" + (" — marked late" if late else perm_note),
+            message=f"Attendance Successfully Recorded — Checked in for {shift['name']}" + (" — marked late" if late else perm_note),
             emp_name=user["name"],
             emp_code=user["emp_code"],
             punch_kind="in",
@@ -713,7 +765,7 @@ def punch():
     db.commit()
     return jsonify(
         ok=True,
-        message=f"Checked out from {shift_target['name']}",
+        message=f"Attendance Successfully Recorded — Checked out from {shift_target['name']}",
         emp_name=user["name"],
         emp_code=user["emp_code"],
         punch_kind="out",
@@ -1131,4 +1183,19 @@ def save_theme():
         custom_colors=json.loads(custom_colors_str) if custom_colors_str else None,
         message="Theme saved successfully"
     )
+
+
+@bp.post("/face/verify-pair")
+@login_required
+def verify_face_pair():
+    """Fast server-side pre-verification of Photo 1 and Photo 2 during onboarding."""
+    d = request.get_json(silent=True) or {}
+    p1 = d.get("photo1")
+    p2 = d.get("photo2")
+    if not p1 or not p2:
+        return jsonify(ok=False, matched=False, status="MISSING_PHOTO", message="Please capture or upload both Photo 1 and Photo 2."), 400
+
+    from .face_engine import verify_two_photos
+    res = verify_two_photos(p1, p2)
+    return jsonify(res), (200 if res.get("ok") else 400)
 

@@ -14,17 +14,20 @@
       </div>
     </div>
 
-    <!-- 1. Native Phone Biometric Face ID (Android BiometricPrompt / Apple Face ID) -->
+    <!-- Option A: Phone Native Biometrics (Android BiometricPrompt / Apple Face ID) -->
     <div id="phoneFaceIdEnrollBox" style="background:linear-gradient(135deg,rgba(13,148,136,0.12),rgba(37,99,235,0.12));border:2px solid var(--brand-accent,#0d9488);border-radius:16px;padding:1.25rem;margin-bottom:1.5rem">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-        <span style="font-size:1.75rem">📱</span>
-        <div>
-          <h3 style="margin:0;font-size:1.05rem;font-weight:700">Phone Face ID &amp; Fingerprint Registration (Recommended)</h3>
-          <span style="font-size:0.75rem;color:var(--brand-accent,#0d9488);font-weight:700">ANDROID FINGERPRINT / FACE UNLOCK &bull; iOS APPLE FACE ID &bull; 1-TAP PUNCH IN &amp; OUT</span>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:1.75rem">📱</span>
+          <div>
+            <h3 style="margin:0;font-size:1.05rem;font-weight:700">Option A — Phone Native Biometrics (Recommended)</h3>
+            <span style="font-size:0.75rem;color:var(--brand-accent,#0d9488);font-weight:700">ANDROID FINGERPRINT / FACE UNLOCK &bull; iOS APPLE FACE ID</span>
+          </div>
         </div>
+        <span class="badge b-approved" style="font-size:0.7rem;">No Photos Required</span>
       </div>
       <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 12px;line-height:1.45">
-        Register this phone's hardware biometrics (Android Fingerprint / Face Unlock or iPhone Face ID / Touch ID) for one-time setup, then punch in and punch out using your phone's biometric sensor.
+        Bind this phone's hardware biometrics (Android BiometricPrompt or Apple Face ID) directly to your employee account. Raw fingerprint or Face ID data never leaves your phone.
       </p>
       <button type="button" id="btnEnrollPhoneFaceId" class="btn primary big block" style="font-weight:700">
         📱 Register Phone Face ID / Fingerprint (iOS &amp; Android)
@@ -33,48 +36,53 @@
     </div>
 
     <div style="text-align:center;position:relative;margin:1.5rem 0 1rem;font-size:0.78rem;color:var(--text-muted);font-weight:600">
-      <span style="background:var(--bg-card);color:var(--text-muted);padding:0 10px;position:relative;z-index:1">OR COMPLETE TWO-IMAGE FACE REGISTRATION</span>
+      <span style="background:var(--bg-card);color:var(--text-muted);padding:0 12px;position:relative;z-index:1">OR OPTION B — TWO-PHOTO FACE REGISTRATION</span>
       <hr style="position:absolute;top:50%;left:0;right:0;margin:0;border:none;border-top:1px solid var(--border-default);z-index:0">
     </div>
 
     <!-- Two-Image Status Indicator Cards -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1.25rem">
-      <div id="cardPhoto1" style="background:var(--bg-surface);border:1.5px solid var(--border-default);border-radius:14px;padding:10px;text-align:center;transition:all .2s ease">
-        <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:6px">
-          <span id="badgePhoto1" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#94a3b8;color:#fff;font-size:0.7rem;line-height:18px;font-weight:700">1</span>
-          <strong style="font-size:0.82rem">Photo 1 (Front View)</strong>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 220px), 1fr));gap:12px;margin-bottom:1rem">
+      <div id="cardPhoto1" style="background:var(--bg-surface);border:1.5px solid var(--border-default);border-radius:14px;padding:12px;text-align:center;transition:all .2s ease">
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:8px">
+          <span id="badgePhoto1" style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#94a3b8;color:#fff;font-size:0.72rem;line-height:20px;font-weight:700">1</span>
+          <strong style="font-size:0.86rem">Photo 1 (Front View)</strong>
         </div>
-        <div id="previewWrap1" style="width:100%;aspect-ratio:1;background:#050c12;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:8px">
+        <div id="previewWrap1" style="width:100%;aspect-ratio:4/3;max-height:220px;background:#050c12;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:8px">
           <img id="imgPreview1" style="width:100%;height:100%;object-fit:cover;display:none" alt="Photo 1">
-          <span id="textPlaceholder1" style="font-size:0.75rem;color:var(--text-muted)">Not Captured</span>
+          <span id="textPlaceholder1" style="font-size:0.78rem;color:var(--text-muted)">Not Captured</span>
         </div>
-        <div style="display:flex;gap:4px">
-          <button type="button" class="btn small" style="flex:1;font-size:0.72rem;padding:4px 6px" onclick="selectSlot(1, 'cam')">📸 Snap</button>
-          <label class="btn small" style="flex:1;font-size:0.72rem;padding:4px 6px;margin:0;cursor:pointer;text-align:center">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" id="btnCam1" class="btn small" style="flex:1;font-size:0.74rem;padding:6px 8px" onclick="selectSlot(1, 'cam')">📸 Snap</button>
+          <label class="btn small" style="flex:1;font-size:0.74rem;padding:6px 8px;margin:0;cursor:pointer;text-align:center">
             📁 File
             <input type="file" id="face_file_1" name="face_file_1_select" accept="image/*" style="display:none" onchange="handleFileUpload(1, this)">
           </label>
+          <button type="button" id="btnRemove1" class="btn small danger" style="display:none;font-size:0.74rem;padding:6px 8px" onclick="clearSlot(1)" title="Remove Photo 1">🗑️ Remove</button>
         </div>
       </div>
 
-      <div id="cardPhoto2" style="background:var(--bg-surface);border:1.5px solid var(--border-default);border-radius:14px;padding:10px;text-align:center;transition:all .2s ease">
-        <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:6px">
-          <span id="badgePhoto2" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#94a3b8;color:#fff;font-size:0.7rem;line-height:18px;font-weight:700">2</span>
-          <strong style="font-size:0.82rem">Photo 2 (Confirmation)</strong>
+      <div id="cardPhoto2" style="background:var(--bg-surface);border:1.5px solid var(--border-default);border-radius:14px;padding:12px;text-align:center;transition:all .2s ease">
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:8px">
+          <span id="badgePhoto2" style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#94a3b8;color:#fff;font-size:0.72rem;line-height:20px;font-weight:700">2</span>
+          <strong style="font-size:0.86rem">Photo 2 (Confirmation)</strong>
         </div>
-        <div id="previewWrap2" style="width:100%;aspect-ratio:1;background:#050c12;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:8px">
+        <div id="previewWrap2" style="width:100%;aspect-ratio:4/3;max-height:220px;background:#050c12;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative;margin-bottom:8px">
           <img id="imgPreview2" style="width:100%;height:100%;object-fit:cover;display:none" alt="Photo 2">
-          <span id="textPlaceholder2" style="font-size:0.75rem;color:var(--text-muted)">Not Captured</span>
+          <span id="textPlaceholder2" style="font-size:0.78rem;color:var(--text-muted)">Not Captured</span>
         </div>
-        <div style="display:flex;gap:4px">
-          <button type="button" class="btn small" style="flex:1;font-size:0.72rem;padding:4px 6px" onclick="selectSlot(2, 'cam')">📸 Snap</button>
-          <label class="btn small" style="flex:1;font-size:0.72rem;padding:4px 6px;margin:0;cursor:pointer;text-align:center">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" id="btnCam2" class="btn small" style="flex:1;font-size:0.74rem;padding:6px 8px" onclick="selectSlot(2, 'cam')">📸 Snap</button>
+          <label class="btn small" style="flex:1;font-size:0.74rem;padding:6px 8px;margin:0;cursor:pointer;text-align:center">
             📁 File
             <input type="file" id="face_file_2" name="face_file_2_select" accept="image/*" style="display:none" onchange="handleFileUpload(2, this)">
           </label>
+          <button type="button" id="btnRemove2" class="btn small danger" style="display:none;font-size:0.74rem;padding:6px 8px" onclick="clearSlot(2)" title="Remove Photo 2">🗑️ Remove</button>
         </div>
       </div>
     </div>
+
+    <!-- Live Matching Status Indicator -->
+    <div id="pairMatchBanner" style="display:none;padding:10px 14px;border-radius:12px;font-size:0.85rem;font-weight:700;margin-bottom:1rem;border:1px solid var(--border-default)"></div>
 
     <!-- Active Camera View Box -->
     <div id="cameraSection" style="margin-bottom:1.25rem">
@@ -263,6 +271,7 @@
 
   let stream = null;
   let slotData = { 1: null, 2: null };
+  let pairMatched = false;
 
   async function initCamera() {
     try {
@@ -274,18 +283,78 @@
       camStatus.textContent = 'Camera active · Look directly into the oval';
     } catch (err) {
       console.warn('Camera error:', err);
-      camStatus.textContent = 'Camera unavailable. Please upload photos via the File buttons.';
+      camStatus.textContent = 'Camera Permission Denied – Enable camera access or upload via File.';
+    }
+  }
+
+  function setPairBanner(type, text) {
+    const banner = document.getElementById('pairMatchBanner');
+    if (!banner) return;
+    if (!text) {
+      banner.style.display = 'none';
+      return;
+    }
+    banner.style.display = 'block';
+    if (type === 'ok') {
+      banner.style.background = 'rgba(16,185,129,0.12)';
+      banner.style.borderColor = '#10b981';
+      banner.style.color = '#059669';
+    } else if (type === 'err') {
+      banner.style.background = 'rgba(239,68,68,0.12)';
+      banner.style.borderColor = '#ef4444';
+      banner.style.color = '#dc2626';
+    } else {
+      banner.style.background = 'rgba(59,130,246,0.1)';
+      banner.style.borderColor = '#3b82f6';
+      banner.style.color = '#2563eb';
+    }
+    banner.textContent = text;
+  }
+
+  async function verifyPairLive() {
+    if (!slotData[1] || !slotData[2]) {
+      pairMatched = false;
+      setPairBanner(null, '');
+      submitBtn.disabled = true;
+      return;
+    }
+    pairMatched = false;
+    submitBtn.disabled = true;
+    setPairBanner('info', '⏳ Verifying Photo 1 and Photo 2 match…');
+    try {
+      const csrfTok = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      const res = await fetch('/api/face/verify-pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfTok },
+        body: JSON.stringify({ photo1: slotData[1], photo2: slotData[2] })
+      });
+      const data = await res.json();
+      if (data.matched) {
+        pairMatched = true;
+        submitBtn.disabled = false;
+        valAlert.style.display = 'none';
+        setPairBanner('ok', '✓ ' + (data.message || 'Face Matched – Registration Successful.'));
+      } else {
+        pairMatched = false;
+        submitBtn.disabled = true;
+        setPairBanner('err', '✗ ' + (data.message || 'Face Not Matching – Please upload photos of the same employee.'));
+        if (data.status === 'FACE_NOT_CLEAR' || data.status === 'NO_FACE' || data.status === 'MULTIPLE_FACES') {
+          showFaceNotClearModal(data.message);
+        }
+      }
+    } catch (e) {
+      // Fallback: allow form submission to perform server-side validation
+      submitBtn.disabled = false;
+      setPairBanner('info', 'Ready to verify on submit.');
     }
   }
 
   function checkFormReady() {
     if (slotData[1] && slotData[2]) {
-      submitBtn.disabled = false;
-      valAlert.style.display = 'none';
-    } else if (slotData[1]) {
-      submitBtn.disabled = false; // Allow single-photo if employee only has 1, but encourage 2
-      valAlert.style.display = 'none';
+      verifyPairLive();
     } else {
+      pairMatched = false;
+      setPairBanner(null, '');
       submitBtn.disabled = true;
     }
   }
@@ -295,10 +364,14 @@
     const preview = document.getElementById('imgPreview' + slot);
     const placeholder = document.getElementById('textPlaceholder' + slot);
     const card = document.getElementById('cardPhoto' + slot);
+    const btnCam = document.getElementById('btnCam' + slot);
+    const btnRem = document.getElementById('btnRemove' + slot);
 
     preview.src = dataUrl;
     preview.style.display = 'block';
     placeholder.style.display = 'none';
+    if (btnCam) btnCam.textContent = '🔄 Retake';
+    if (btnRem) btnRem.style.display = 'inline-flex';
 
     card.style.borderColor = '#10b981';
     card.style.background = 'rgba(16,185,129,0.08)';
@@ -308,6 +381,31 @@
 
     checkFormReady();
   }
+
+  window.clearSlot = function(slot) {
+    slotData[slot] = null;
+    const preview = document.getElementById('imgPreview' + slot);
+    const placeholder = document.getElementById('textPlaceholder' + slot);
+    const card = document.getElementById('cardPhoto' + slot);
+    const btnCam = document.getElementById('btnCam' + slot);
+    const btnRem = document.getElementById('btnRemove' + slot);
+    const fileInput = document.getElementById('face_file_' + slot);
+
+    preview.src = '';
+    preview.style.display = 'none';
+    placeholder.style.display = 'block';
+    if (btnCam) btnCam.textContent = '📸 Snap';
+    if (btnRem) btnRem.style.display = 'none';
+    if (fileInput) fileInput.value = '';
+
+    card.style.borderColor = 'var(--border-default)';
+    card.style.background = 'var(--bg-surface)';
+
+    if (slot === 1) { inPhoto1.value = ''; realFile1.value = ''; }
+    if (slot === 2) { inPhoto2.value = ''; realFile2.value = ''; }
+
+    checkFormReady();
+  };
 
   window.selectSlot = function(slot, mode) {
     if (mode === 'cam') {
