@@ -173,13 +173,9 @@ window.WebAuthnHelper = (() => {
    * Enroll phone biometric (Face ID / Passkey) with the server.
    */
   async function enrollDevice(customName) {
-    if (!isSupported()) {
-      throw new Error('Biometric authentication is not supported on this device/browser.');
-    }
-
     const tok = getCsrfToken();
 
-    // 0. Native Android BiometricPrompt support
+    // 0. Native Android BiometricPrompt support (checked before generic isSupported so status errors are accurate)
     if (window.AndroidBiometricBridge) {
       if (typeof window.AndroidBiometricBridge.getBiometricStatus === 'function') {
         const st = window.AndroidBiometricBridge.getBiometricStatus();
@@ -231,6 +227,10 @@ window.WebAuthnHelper = (() => {
         };
         window.AndroidBiometricBridge.authenticate(chData.emp_code, 'registration', chData.challenge);
       });
+    }
+
+    if (!isSupported()) {
+      throw new Error('Biometric authentication is not supported on this device/browser.');
     }
 
     // 1. Get registration options from server

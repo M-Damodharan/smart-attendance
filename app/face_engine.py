@@ -30,6 +30,7 @@ from .services import audit, now
 # Different people typically score <= 0.58.
 # 0.68 provides a strong security margin against false accepts while avoiding false rejects.
 FACE_MATCH_THRESHOLD = 0.68
+DUPLICATE_FACE_THRESHOLD = 0.78
 LEGACY_FACE_MATCH_THRESHOLD = 0.62
 
 
@@ -1001,7 +1002,7 @@ def register_face_for_employee(db, emp_id: int, img_input, registered_by_id: int
 
     if not force:
         dup_candidates = [v for v in embeddings.values() if isinstance(v, list)] + multi_views[:6]
-        is_dup, other_emp, sim = check_duplicate_face(db, dup_candidates, exclude_emp_id=emp_id)
+        is_dup, other_emp, sim = check_duplicate_face(db, dup_candidates, exclude_emp_id=emp_id, threshold=DUPLICATE_FACE_THRESHOLD)
         if is_dup:
             audit(
                 "FACE_DUPLICATE_REGISTRATION_BLOCKED",
