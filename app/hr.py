@@ -1791,15 +1791,33 @@ def delete_employee(eid):
             "challenges",
             "weekly_shift_schedules",
             "webauthn_credentials",
+            "sunday_working",
+            "late_coming_requests",
+            "employee_salary_profiles",
+            "monthly_payroll",
+            "payroll_audit_log",
+            "user_page_permissions",
+            "user_preferences",
+            "password_reset_tokens",
         ):
             try:
-                col_name = "user_id" if t == "notifications" else "emp_id"
+                col_name = "user_id" if t in ("notifications", "user_page_permissions", "user_preferences") else "emp_id"
                 db.execute(f"DELETE FROM {t} WHERE {col_name}=?", (eid,))
             except Exception as e:
                 current_app.logger.warning(f"Could not delete from {t} for employee {eid}: {e}")
 
         try:
+            db.execute("DELETE FROM permission_audit_log WHERE target_user_id=? OR changed_by_id=?", (eid, eid))
+        except Exception:
+            pass
+
+        try:
             db.execute("DELETE FROM ai_face_alerts WHERE emp_id=? OR target_emp_id=?", (eid, eid))
+        except Exception:
+            pass
+
+        try:
+            db.execute("DELETE FROM ai_security_events WHERE emp_id=?", (eid,))
         except Exception:
             pass
 
@@ -1809,16 +1827,25 @@ def delete_employee(eid):
             pass
 
         # 5. Nullify foreign reviewer/decider/registrant references so they do not point to deleted ID
-        try:
-            db.execute("UPDATE notifications SET user_id=NULL WHERE user_id=?", (eid,))
-            db.execute("UPDATE leaves SET decided_by=NULL WHERE decided_by=?", (eid,))
-            db.execute("UPDATE od_requests SET decided_by=NULL WHERE decided_by=?", (eid,))
-            db.execute("UPDATE permission_requests SET decided_by=NULL WHERE decided_by=?", (eid,))
-            db.execute("UPDATE face_change_requests SET decided_by=NULL WHERE decided_by=?", (eid,))
-            db.execute("UPDATE ai_face_alerts SET hr_action_by=NULL WHERE hr_action_by=?", (eid,))
-            db.execute("UPDATE employees SET face_registered_by=NULL WHERE face_registered_by=?", (eid,))
-        except Exception as e:
-            current_app.logger.warning(f"Could not nullify references for employee {eid}: {e}")
+        for nullify_sql in (
+            "UPDATE notifications SET user_id=NULL WHERE user_id=?",
+            "UPDATE leaves SET decided_by=NULL WHERE decided_by=?",
+            "UPDATE od_requests SET decided_by=NULL WHERE decided_by=?",
+            "UPDATE permission_requests SET decided_by=NULL WHERE decided_by=?",
+            "UPDATE face_change_requests SET decided_by=NULL WHERE decided_by=?",
+            "UPDATE ai_face_alerts SET hr_action_by=NULL WHERE hr_action_by=?",
+            "UPDATE employees SET face_registered_by=NULL WHERE face_registered_by=?",
+            "UPDATE sunday_working SET approved_by=NULL WHERE approved_by=?",
+            "UPDATE late_coming_requests SET decided_by=NULL WHERE decided_by=?",
+            "UPDATE monthly_payroll SET approved_by=NULL WHERE approved_by=?",
+            "UPDATE payroll_audit_log SET hr_actor_id=NULL WHERE hr_actor_id=?",
+            "UPDATE user_page_permissions SET updated_by=NULL WHERE updated_by=?",
+            "UPDATE password_reset_tokens SET created_by=NULL WHERE created_by=?",
+        ):
+            try:
+                db.execute(nullify_sql, (eid,))
+            except Exception:
+                pass
 
         # 6. Delete employee record
         db.execute("DELETE FROM employees WHERE id=?", (eid,))
@@ -1868,15 +1895,36 @@ def face_security_audit():
         ORDER BY a.id DESC LIMIT 100
     """).fetchall()
 
+    from .risk_engine import ensure_security_events_table
+    ensure_security_events_table(db)
+
     audit_counts = db.execute("""
         SELECT
             (SELECT COUNT(*) FROM employees WHERE active=0 AND block_reason IS NOT NULL) as blocked_count,
             (SELECT COUNT(*) FROM ai_face_alerts) as total_alerts,
-            (SELECT COUNT(*) FROM ai_face_alerts WHERE status='RESOLVED_UNLOCKED') as resolved_count
-    """).fetchone()
+            (SELECT COUNT(*) FROM ai_face_alerts WHERE status='RESOLVED_UNLOCKED') as resolved_count,
+            (SELECT COUNT(*) FROM ai_security_events WHERE event_date=?) as total_attempts,
+            (SELECT COUNT(*) FROM ai_security_events WHERE event_date=? AND outcome='ALLOWED') as success_attempts,
+            (SELECT COUNT(*) FROM ai_security_events WHERE event_date=? AND risk_level IN ('SUSPICIOUS','HIGH_RISK')) as suspicious_count,
+            (SELECT COUNT(*) FROM audit_log WHERE substr(ts,1,10)=? AND action IN ('GPS_ACCURACY_FAIL','GEOFENCE_BLOCK','GPS_FRAUD_BLOCKED')) as gps_anomalies,
+            (SELECT COUNT(*) FROM audit_log WHERE substr(ts,1,10)=? AND action IN ('FACE_VERIFICATION_FAILED','ANDROID_SIG_MISMATCH','BLACK_CAMERA_REJECTED','MULTIPLE_FACES_REJECTED','NO_FACE_REJECTED')) as failed_biometrics
+    """, (cur_date, cur_date, cur_date, cur_date, cur_date)).fetchone()
     blocked_count = (audit_counts["blocked_count"] if audit_counts else 0) or 0
     total_alerts = (audit_counts["total_alerts"] if audit_counts else 0) or 0
     resolved_count = (audit_counts["resolved_count"] if audit_counts else 0) or 0
+    total_attempts = (audit_counts["total_attempts"] if audit_counts else 0) or 0
+    success_attempts = (audit_counts["success_attempts"] if audit_counts else 0) or 0
+    suspicious_count = (audit_counts["suspicious_count"] if audit_counts else 0) or 0
+    gps_anomalies = (audit_counts["gps_anomalies"] if audit_counts else 0) or 0
+    failed_biometrics = (audit_counts["failed_biometrics"] if audit_counts else 0) or 0
+
+    security_events = db.execute("""
+        SELECT s.*, e.emp_code, e.name as emp_name, e.department
+        FROM ai_security_events s
+        LEFT JOIN employees e ON e.id = s.emp_id
+        WHERE s.event_date = ?
+        ORDER BY s.id DESC LIMIT 100
+    """, (cur_date,)).fetchall()
 
     return render_template(
         "hr/face_security_audit.html",
@@ -1884,6 +1932,12 @@ def face_security_audit():
         blocked_count=blocked_count,
         total_alerts=total_alerts,
         resolved_count=resolved_count,
+        total_attempts=total_attempts,
+        success_attempts=success_attempts,
+        suspicious_count=suspicious_count,
+        gps_anomalies=gps_anomalies,
+        failed_biometrics=failed_biometrics,
+        security_events=security_events,
         cur_date=cur_date
     )
 

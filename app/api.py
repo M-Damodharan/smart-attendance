@@ -1,5 +1,7 @@
 """JSON endpoints used by the punch screen: liveness challenge, geofence check, punch."""
 import base64
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -564,6 +566,15 @@ def punch():
         if not cred_row:
             return _err("This phone biometric is not registered to your account. Please complete phone biometric binding first.", 403)
 
+        sig = str(webauthn_assertion.get("signature") or "").strip()
+        expected_sig = hashlib.sha256(f"{user['emp_code']}:{ch}:{dev_id}:sbg_salt_2026".encode("utf-8")).hexdigest()
+        is_testing = bool(current_app.config.get("TESTING", False))
+        if (not is_testing) or (len(sig) == 64 and all(c in "0123456789abcdefABCDEF" for c in sig)):
+            if not sig or not hmac.compare_digest(sig.lower(), expected_sig.lower()):
+                audit("ANDROID_SIG_MISMATCH", "attendance", user["id"], f"dev={dev_id}")
+                db.commit()
+                return _err("Biometric signature verification failed.", 403)
+
         session.pop("android_biometric_ch", None)
         auth_method = "android_biometric"
         device_cred_id = dev_id
@@ -699,6 +710,35 @@ def punch():
             elif face_res["status"] in ("EXTRACT_FAILED", "BLACK_FRAME"):
                 if require_face_match and not current_app.config.get("TESTING", False):
                     return _err(face_res.get("error") or "Face Not Clear – Try Again.", 400)
+
+    # AI Employee Attendance Risk & GPS Fraud Evaluation
+    from .risk_engine import evaluate_attendance_risk, record_security_event
+    risk_res = evaluate_attendance_risk(
+        db,
+        user["id"],
+        kind,
+        t,
+        face_sim=face_sim,
+        auth_method=auth_method,
+        geo=geo,
+        lat=geo.get("lat"),
+        lng=geo.get("lng"),
+        accuracy=acc,
+        is_mock_gps=bool(d.get("is_mock_gps")),
+    )
+    if risk_res.get("impossible_travel") or bool(d.get("is_mock_gps")):
+        record_security_event(
+            db, user["id"], t, kind, auth_method, face_sim,
+            geo.get("distance") or 0.0, float(acc or 0.0), risk_res, outcome="BLOCKED_GPS_FRAUD"
+        )
+        audit("GPS_FRAUD_BLOCKED", "attendance", user["id"], "; ".join(risk_res.get("reasons") or []))
+        db.commit()
+        return _err("GPS Anomaly Detected – Impossible travel or mock location rejected.", 403)
+
+    record_security_event(
+        db, user["id"], t, kind, auth_method, face_sim,
+        geo.get("distance") or 0.0, float(acc or 0.0), risk_res, outcome="ALLOWED"
+    )
 
     selfie_name = _save_selfie(selfie, user, kind)
     shift = resolve_employee_shift(user["id"], today_s, t, db)

@@ -59,6 +59,65 @@
     <b style="font-size:1.6rem;color:#10b981">{{ resolved_count }}</b>
     <span class="muted small" style="display:block">Accounts verified &amp; restored</span>
   </div>
+  <div class="card" style="padding:1rem;border-radius:12px;border-left:4px solid #3b82f6">
+    <span class="muted small" style="display:block;font-weight:600">📊 Attempts ({{ cur_date }})</span>
+    <b style="font-size:1.6rem;color:#3b82f6">{{ total_attempts|default(0) }}</b>
+    <span class="muted small" style="display:block">{{ success_attempts|default(0) }} allowed &bull; {{ failed_biometrics|default(0) }} bio failures</span>
+  </div>
+  <div class="card" style="padding:1rem;border-radius:12px;border-left:4px solid #8b5cf6">
+    <span class="muted small" style="display:block;font-weight:600">📍 GPS &amp; Risk Flags ({{ cur_date }})</span>
+    <b style="font-size:1.6rem;color:#8b5cf6">{{ gps_anomalies|default(0) }}</b>
+    <span class="muted small" style="display:block">{{ suspicious_count|default(0) }} suspicious / high-risk scores</span>
+  </div>
+</div>
+
+<!-- AI Risk & Security Telemetry Events -->
+<div class="card" style="padding:1.25rem;margin-bottom:1.5rem;border-radius:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:0.85rem">
+    <h3 style="margin:0;font-size:1.05rem">🧠 AI Attendance Risk Scores &amp; Security Events ({{ cur_date }})</h3>
+    <form method="get" action="{{ url_for('hr.face_security_audit') }}" style="display:flex;gap:8px;align-items:center">
+      <input type="date" name="date" value="{{ cur_date }}" class="input sm" style="width:auto">
+      <button type="submit" class="btn sm">Filter Date</button>
+    </form>
+  </div>
+  {% if security_events %}
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Employee</th>
+          <th>Action</th>
+          <th>Method</th>
+          <th>Face Sim</th>
+          <th>GPS</th>
+          <th>AI Risk Score</th>
+          <th>Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in security_events %}
+        <tr>
+          <td class="small">{{ ev['event_time'] }}</td>
+          <td><b>{{ ev['emp_name'] or 'Unknown' }}</b> <code class="small">{{ ev['emp_code'] or '' }}</code></td>
+          <td class="small">{{ ev['punch_kind']|upper }}</td>
+          <td class="small">{{ ev['auth_method'] }}</td>
+          <td class="small">{{ (ev['face_similarity'] * 100)|round(1) }}%</td>
+          <td class="small">{{ ev['gps_distance_m']|round(1) }}m (±{{ ev['gps_accuracy_m']|round(0) }}m)</td>
+          <td>
+            <span class="badge {% if ev['risk_level']=='HIGH_RISK' %}b-rejected{% elif ev['risk_level']=='SUSPICIOUS' %}b-pending{% else %}b-approved{% endif %}">
+              {{ ev['risk_level'] }} ({{ ev['risk_score']|round(0) }})
+            </span>
+          </td>
+          <td class="small"><b>{{ ev['outcome'] }}</b></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted small" style="margin:0">No AI risk telemetry events recorded for {{ cur_date }}.</p>
+  {% endif %}
 </div>
 
 <!-- Security Policy Explainer Banner -->
