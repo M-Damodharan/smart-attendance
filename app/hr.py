@@ -37,7 +37,7 @@ def _employees(only_active=True, shift_id=None, dept=None, category_id=None, inc
          "LEFT JOIN shifts s ON s.id=e.shift_id "
          "LEFT JOIN employee_categories c ON c.id=e.category_id ")
     if not include_hr:
-        q += "WHERE e.role='employee'"
+        q += "WHERE e.role='employee' AND (c.code IS NULL OR c.code!='ADMIN')"
     else:
         q += "WHERE e.role IN ('employee', 'hr')"
     args = []

@@ -5,7 +5,7 @@
 <div class="ph">
   <div>
     <h2>Employee master</h2>
-    <span class="muted small">Total registered workforce across Staff, Factory, Contract, and Accounts</span>
+    <span class="muted small">Total registered workforce across Admin, Staff, Factory, Contract, and Accounts</span>
   </div>
   <a class="btn primary" href="{{ url_for('hr.employee_form') }}">+ Add employee</a>
 </div>
@@ -35,7 +35,7 @@
         <span class="emp-desig">{{ r['designation'] or 'Workforce Staff' }}</span>
       </div>
     </td>
-    <td><span class="chip" style="font-size:0.75rem">{{ r['category_name'] or 'Employees' }}</span></td>
+    <td><span class="chip" style="font-size:0.75rem">{{ 'Admin' if r['role'] == 'hr' or r['category_code'] == 'ADMIN' else (r['category_name'] or 'Employees') }}</span></td>
     <td><span style="font-weight:600;font-size:0.86rem">{{ r['department'] or '—' }}</span></td>
     <td><span class="emp-shift-tag" title="{{ r['shift_name'] }}">{{ r['shift_name'] or '—' }}</span></td>
     <td><span class="emp-office-tag" title="{{ r['office_name'] }}">{{ r['office_name'] or '—' }}</span></td>

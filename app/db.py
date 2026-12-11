@@ -479,6 +479,7 @@ def _seed_categories(con):
         ("Employees", "EMPLOYEES", 12.0, 0.0, 2.0, "14:00", "16:00", "20:00"),
         ("Contract Employees", "CONTRACT", 10.0, 2.0, 2.0, "14:00", "16:00", "20:00"),
         ("Accounts & Finance", "ACCOUNTS_FINANCE", 10.0, 0.0, 2.0, "14:00", "16:00", "18:00"),
+        ("Admin", "ADMIN", 0.0, 0.0, 0.0, "00:00", "00:00", "00:00"),
         ("Late Come Permission", "LATE_PERMISSION", 10.0, 0.0, 2.0, "14:00", "16:00", "20:00"),
     ]
     for name, code, work_h, ot_h, half_h, half_t, cutoff_full, full_t in default_cats:
@@ -701,6 +702,8 @@ def init_db(app):
                 "VALUES ('Accounts & Finance', 'ACCOUNTS_FINANCE', 10.0, 0.0, 2.0, '14:00', '16:00', '18:00')")
     con.execute("INSERT OR IGNORE INTO employee_categories (name, code, work_hours, overtime_hours, half_day_min_hours, half_day_time, early_full_day_cutoff, full_day_time) "
                 "VALUES ('Late Come Permission', 'LATE_PERMISSION', 10.0, 0.0, 2.0, '14:00', '16:00', '20:00')")
+    con.execute("INSERT OR IGNORE INTO employee_categories (name, code, work_hours, overtime_hours, half_day_min_hours, half_day_time, early_full_day_cutoff, full_day_time) "
+                "VALUES ('Admin', 'ADMIN', 0.0, 0.0, 0.0, '00:00', '00:00', '00:00')")
     con.execute("UPDATE employee_categories SET code='ACCOUNTS_FINANCE' WHERE name LIKE '%Accounts%' AND (code IS NULL OR code='' OR code='ACCOUNTS')")
     con.execute("UPDATE employee_categories SET half_day_min_hours=2.0 WHERE half_day_min_hours > 2.0")
 
