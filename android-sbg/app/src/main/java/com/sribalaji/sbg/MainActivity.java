@@ -42,7 +42,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS_NAME = "sbg_prefs";
     private static final String KEY_SERVER_URL = "server_url";
-    private static final String DEFAULT_SERVER_URL = "https://smart-attendance-u7e6.onrender.com";
+    private static final String DEFAULT_SERVER_URL = "https://smart-attendance-one-omega.vercel.app";
     private static final int PERMISSION_REQUEST_CODE = 1001;
 
     private WebView webView;
@@ -258,8 +258,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void loadServerUrl() {
         String serverUrl = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL);
-        // Automatically migrate stale trycloudflare or old vercel URLs to the live Render server
-        if (serverUrl.contains("trycloudflare.com") || serverUrl.contains("smart-attendance-one-omega.vercel.app")) {
+        // Automatically migrate stale trycloudflare or onrender URLs to the Vercel production server
+        if (serverUrl.contains("trycloudflare.com") || serverUrl.contains("onrender.com")) {
             serverUrl = DEFAULT_SERVER_URL;
             prefs.edit().putString(KEY_SERVER_URL, DEFAULT_SERVER_URL).apply();
         }
