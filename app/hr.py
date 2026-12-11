@@ -107,20 +107,20 @@ def dashboard():
     # Batch all count queries into a single round-trip to Turso Cloud for maximum speed
     batch_counts = db.execute("""
         SELECT
-            (SELECT COUNT(DISTINCT emp_id) FROM attendance WHERE date=? AND late=1) as db_late_count,
-            (SELECT COUNT(*) FROM leaves WHERE status='Pending') as pending_leave,
-            (SELECT COUNT(*) FROM od_requests WHERE status='Pending') as pending_od,
-            (SELECT COUNT(*) FROM face_change_requests WHERE status='Pending') as pending_face_changes,
+            (SELECT COUNT(DISTINCT a.emp_id) FROM attendance a JOIN employees e ON e.id=a.emp_id WHERE a.date=? AND a.late=1 AND e.role='employee') as db_late_count,
+            (SELECT COUNT(*) FROM leaves l JOIN employees e ON e.id=l.emp_id WHERE l.status='Pending' AND e.role='employee') as pending_leave,
+            (SELECT COUNT(*) FROM od_requests o JOIN employees e ON e.id=o.emp_id WHERE o.status='Pending' AND e.role='employee') as pending_od,
+            (SELECT COUNT(*) FROM face_change_requests f JOIN employees e ON e.id=f.emp_id WHERE f.status='Pending' AND e.role='employee') as pending_face_changes,
             (SELECT COUNT(*) FROM ai_face_alerts WHERE status='BLOCKED') as pending_ai_alerts,
-            (SELECT COUNT(*) FROM employees WHERE active=0 AND block_reason IS NOT NULL) as ai_blocked_count,
-            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND c.code='STAFF') as wf_staff,
-            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND c.code='EMPLOYEES') as wf_employees,
-            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND c.code='CONTRACT') as wf_contract,
-            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND (c.code='ACCOUNTS_FINANCE' OR e.department LIKE '%Accounts%')) as wf_accounts,
-            (SELECT COUNT(*) FROM employees WHERE active=1 AND face_registered=1) as face_registered,
-            (SELECT COUNT(*) FROM employees WHERE active=1 AND (face_registered=0 OR face_registered IS NULL)) as face_pending_setup,
+            (SELECT COUNT(*) FROM employees WHERE active=0 AND block_reason IS NOT NULL AND role='employee') as ai_blocked_count,
+            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND e.role='employee' AND c.code='STAFF') as wf_staff,
+            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND e.role='employee' AND c.code='EMPLOYEES') as wf_employees,
+            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND e.role='employee' AND c.code='CONTRACT') as wf_contract,
+            (SELECT COUNT(*) FROM employees e JOIN employee_categories c ON c.id=e.category_id WHERE e.active=1 AND e.role='employee' AND (c.code='ACCOUNTS_FINANCE' OR e.department LIKE '%Accounts%')) as wf_accounts,
+            (SELECT COUNT(*) FROM employees WHERE active=1 AND role='employee' AND face_registered=1) as face_registered,
+            (SELECT COUNT(*) FROM employees WHERE active=1 AND role='employee' AND (face_registered=0 OR face_registered IS NULL)) as face_pending_setup,
             (SELECT COUNT(*) FROM offices WHERE active=1 AND lat=0 AND lng=0) as office_unset_count,
-            (SELECT COUNT(*) FROM attendance WHERE check_in IS NOT NULL AND (status='MP' OR check_out IS NULL) AND (mp_resolved IS NULL OR mp_resolved=0)) as pending_missed_punches
+            (SELECT COUNT(*) FROM attendance a JOIN employees e ON e.id=a.emp_id WHERE e.role='employee' AND a.check_in IS NOT NULL AND (a.status='MP' OR a.check_out IS NULL) AND (a.mp_resolved IS NULL OR a.mp_resolved=0)) as pending_missed_punches
     """, (d2s(t),)).fetchone()
 
     stats["late"] = max(stats["late"], (batch_counts["db_late_count"] if batch_counts else 0) or 0)
@@ -1537,7 +1537,7 @@ def settings():
         "JOIN employees e ON e.id=w.emp_id JOIN shifts s ON s.id=w.shift_id "
         "ORDER BY w.start_date DESC LIMIT 50"
     ).fetchall()
-    all_employees = db.execute("SELECT id, emp_code, name FROM employees WHERE active=1 ORDER BY emp_code").fetchall()
+    all_employees = db.execute("SELECT id, emp_code, name FROM employees WHERE active=1 AND role='employee' ORDER BY emp_code").fetchall()
     maintenance_result = session.pop("maintenance_result", None)
     cache_status = get_cache_status()
     from app.backup_manager import list_backups

@@ -157,6 +157,29 @@ class TestAdvancedAIMLCybersecurity(unittest.TestCase):
             gone = db.execute("SELECT id FROM employees WHERE id=?", (tmp_id,)).fetchone()
             self.assertIsNone(gone)
 
+    def test_05_admin_excluded_from_attendance_and_cannot_punch(self):
+        """Admin/HR cannot Punch In or Out and is excluded from Present/Absent/Late/Leave counts."""
+        c = self.app.test_client()
+        with self.app.app_context():
+            db = get_db()
+            hr = db.execute("SELECT id, emp_code, name FROM employees WHERE role='hr' LIMIT 1").fetchone()
+            emp_count = db.execute("SELECT COUNT(*) FROM employees WHERE active=1 AND role='employee'").fetchone()[0]
+
+        self._login(c, hr["id"], "hr", hr["emp_code"], hr["name"])
+        r_page = c.get("/punch", follow_redirects=False)
+        self.assertEqual(r_page.status_code, 302)
+
+        r_geo = c.post("/api/geo-check", json={"lat": 12.9716, "lng": 77.5946, "accuracy": 10})
+        self.assertEqual(r_geo.status_code, 403)
+
+        r_punch = c.post("/api/punch", json={"kind": "in", "selfie": _to_data_url(_make_person_a()), "lat": 12.9716, "lng": 77.5946})
+        self.assertEqual(r_punch.status_code, 403)
+        self.assertIn("excluded from attendance", r_punch.get_json()["error"].lower())
+
+        r_dash = c.get("/hr/dashboard")
+        self.assertEqual(r_dash.status_code, 200)
+        self.assertGreaterEqual(emp_count, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

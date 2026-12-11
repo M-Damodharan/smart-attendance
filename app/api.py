@@ -237,6 +237,8 @@ def challenge():
 @bp.post("/geo-check")
 @employee_required
 def geo_check():
+    if g.user.get("role") == "hr":
+        return _err("Admin accounts are excluded from attendance.", 403)
     d = request.get_json(silent=True) or {}
     acc = d.get("accuracy") if d.get("accuracy") is not None else d.get("acc")
     res = evaluate_geo(g.user, d.get("lat"), d.get("lng"), acc)
@@ -361,6 +363,8 @@ def webauthn_status():
 @employee_required
 def punch():
     db, user = get_db(), g.user
+    if user.get("role") == "hr":
+        return _err("Admin accounts cannot Punch In or Punch Out and are excluded from attendance.", code=403)
     from .permissions import has_permission
     if not has_permission(user, "emp_punch", "add"):
         return _err("Attendance punch permission has been disabled for your account by the administrator.", code=403)

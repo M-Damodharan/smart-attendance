@@ -110,6 +110,9 @@ def dashboard():
 @permission_required("emp_punch", "view")
 def punch():
     db, u = get_db(), g.user
+    if u.get("role") == "hr":
+        flash("Admin accounts are excluded from attendance and cannot Punch In or Punch Out.", "info")
+        return redirect(url_for("hr.dashboard"))
     check_and_sync_missed_punches(db)
     t = today()
     now_dt = now()
