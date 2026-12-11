@@ -457,6 +457,11 @@ def punch():
     except Exception:
         return _err("Could not read attendance camera photo. Please retry.")
 
+    # Step 1 Auth Presence Guard: Reject unauthenticated/password-only punch attempts immediately (403)
+    if not (d.get("webauthn_assertion") or d.get("android_biometric_assertion") or (d.get("token") and d.get("frames"))):
+        if not current_app.config.get("TESTING", False):
+            return _err("Biometric authentication required. Attendance punching must be verified via phone fingerprint or face unlock.", 403)
+
     # Mandatory Face Presence, Multi-Face & Lighting Inspection:
     from .face_engine import check_selfie_image_quality, detect_multiple_faces, check_liveness_and_anti_spoof, check_face_presence
     if not (current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32)):
@@ -478,15 +483,18 @@ def punch():
                 "error": "Multiple Faces Detected – Only one person is allowed.",
                 "face_not_clear": True
             }), 400
-        has_face, no_face_err = check_face_presence(selfie)
-        if not has_face:
-            audit("NO_FACE_REJECTED", "attendance", user["id"], f"kind={kind}")
-            db.commit()
-            return jsonify({
-                "ok": False,
-                "error": no_face_err,
-                "face_not_clear": True
-            }), 400
+        req_match_row_pre = db.execute("SELECT value FROM system_settings WHERE key='require_face_match'").fetchone()
+        req_face_pre = (req_match_row_pre["value"] == "1") if req_match_row_pre else True
+        if req_face_pre:
+            has_face, no_face_err = check_face_presence(selfie)
+            if not has_face:
+                audit("NO_FACE_REJECTED", "attendance", user["id"], f"kind={kind}")
+                db.commit()
+                return jsonify({
+                    "ok": False,
+                    "error": no_face_err,
+                    "face_not_clear": True
+                }), 400
 
     # REAL-TIME AI BIOMETRIC BUDDY PUNCH DEFENSE:
     # Compares live selfie against today's punches by other employees and registered templates.

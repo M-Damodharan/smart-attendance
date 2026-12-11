@@ -33,8 +33,13 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import android.webkit.JavascriptInterface;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
 import java.security.MessageDigest;
+import javax.crypto.KeyGenerator;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 
@@ -84,8 +89,10 @@ public class MainActivity extends AppCompatActivity {
         settings.setDatabaseEnabled(true);
         settings.setGeolocationEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
@@ -96,7 +103,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                if (url.startsWith("http://") || url.startsWith("https://")) {
+                if (url.startsWith("https://") || url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost")) {
                     if (url.contains("maps.google.com") || url.contains("goo.gl/maps")) {
                         Intent mapIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                         startActivity(mapIntent);
@@ -104,13 +111,8 @@ public class MainActivity extends AppCompatActivity {
                     }
                     return false;
                 }
-                try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    startActivity(intent);
-                    return true;
-                } catch (Exception e) {
-                    return false;
-                }
+                // Block insecure deep-link / file:// / javascript: schemes
+                return true;
             }
 
             private int retryCount = 0;
@@ -406,7 +408,27 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public boolean isDeviceCompromised() {
+            String tags = Build.TAGS;
+            if (tags != null && tags.contains("test-keys")) {
+                return true;
+            }
+            String[] suPaths = {
+                "/system/bin/su", "/system/xbin/su", "/sbin/su",
+                "/data/local/xbin/su", "/data/local/bin/su",
+                "/system/app/Superuser.apk", "/system/app/Magisk.apk"
+            };
+            for (String p : suPaths) {
+                if (new File(p).exists()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @JavascriptInterface
         public String getDeviceHardwareId() {
+            ensureAndroidKeystoreKey();
             return getOrCreateHardwareToken();
         }
 
@@ -414,6 +436,14 @@ public class MainActivity extends AppCompatActivity {
         public void authenticate(final String empCode, final String actionType, final String challenge) {
             runOnUiThread(() -> {
                 try {
+                    if (isDeviceCompromised()) {
+                        String safeErr = "Security Policy Violation: Attendance cannot be marked on a rooted or compromised device.";
+                        String js = String.format("if(window.onAndroidBiometricError){window.onAndroidBiometricError(-3, '%s', '%s');}",
+                                safeErr, actionType != null ? actionType : "");
+                        webView.evaluateJavascript(js, null);
+                        return;
+                    }
+                    ensureAndroidKeystoreKey();
                     BiometricManager biometricManager = BiometricManager.from(MainActivity.this);
                     // Check biometric hardware and enrollment strictly (NO PIN/Pattern/Password allowed)
                     int canAuth = biometricManager.canAuthenticate(
@@ -495,6 +525,26 @@ public class MainActivity extends AppCompatActivity {
                     webView.evaluateJavascript(js, null);
                 }
             });
+        }
+    }
+
+    private void ensureAndroidKeystoreKey() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+                ks.load(null);
+                if (!ks.containsAlias("sbg_device_hw_key")) {
+                    KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                    kg.init(new KeyGenParameterSpec.Builder(
+                            "sbg_device_hw_key",
+                            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                            .build());
+                    kg.generateKey();
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 

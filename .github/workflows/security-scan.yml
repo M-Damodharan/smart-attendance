@@ -46,7 +46,20 @@ jobs:
           print("Secret scan passed cleanly.")
           PY
 
-      - name: Install dependencies & run security test suite
+      - name: Install dependencies, Bandit & pip-audit
         run: |
-          pip install -r requirements.txt
-          TESTING=1 python -m unittest tests/test_security_hardening.py tests/test_auth_session.py tests/test_user_page_permissions.py
+          pip install -r requirements.txt pytest bandit pip-audit
+
+      - name: Run Bandit Static Security Analysis
+        run: |
+          bandit -r app -ll -q
+
+      - name: Run Dependency Vulnerability Scan (pip-audit)
+        run: |
+          pip-audit -r requirements.txt --progress-spinner off
+
+      - name: Run Security, RBAC, Auth & AI Regression Suite
+        env:
+          TESTING: "1"
+        run: |
+          pytest tests/test_security_hardening.py tests/test_cyber_security.py tests/test_advanced_ai_ml_cybersecurity.py tests/test_auth_session.py tests/test_user_page_permissions.py -v

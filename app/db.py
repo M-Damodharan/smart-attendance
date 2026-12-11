@@ -445,6 +445,12 @@ CREATE TABLE IF NOT EXISTS user_preferences (
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_pref_user ON user_preferences(user_id);
+CREATE INDEX IF NOT EXISTS idx_att_emp_date ON attendance(emp_id, date);
+CREATE INDEX IF NOT EXISTS idx_audit_actor_ts ON audit_log(actor_id, ts);
+CREATE INDEX IF NOT EXISTS idx_audit_action_ts ON audit_log(action, ts);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_key ON login_attempts(key);
+CREATE INDEX IF NOT EXISTS idx_webauthn_emp ON webauthn_credentials(emp_id);
+CREATE INDEX IF NOT EXISTS idx_webauthn_cred ON webauthn_credentials(credential_id);
 """
 
 

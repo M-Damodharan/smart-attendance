@@ -180,6 +180,38 @@ class TestAdvancedAIMLCybersecurity(unittest.TestCase):
         self.assertEqual(r_dash.status_code, 200)
         self.assertGreaterEqual(emp_count, 0)
 
+    def test_06_400_concurrent_logins_and_security_headers(self):
+        """Controlled 400-login concurrency test + CSP & no-store headers check."""
+        import concurrent.futures
+        import time
+
+        # 1. Verify CSP & security headers on /login and /api/health
+        c0 = self.app.test_client()
+        r_login = c0.get("/login")
+        self.assertEqual(r_login.status_code, 200)
+        self.assertIn("Content-Security-Policy", r_login.headers)
+        self.assertIn("frame-ancestors 'none'", r_login.headers["Content-Security-Policy"])
+        self.assertEqual(r_login.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(r_login.headers.get("X-Content-Type-Options"), "nosniff")
+
+        r_api = c0.get("/api/health")
+        self.assertEqual(r_api.status_code, 200)
+        self.assertIn("no-store", r_api.headers.get("Cache-Control", ""))
+
+        # 2. Controlled 400 concurrent POST /login requests
+        def _do_login(idx: int):
+            cl = self.app.test_client()
+            resp = cl.post("/login", data={"emp_code": f"LOAD{idx}", "password": "wrong"})
+            return resp.status_code
+
+        t0 = time.perf_counter()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
+            codes = list(ex.map(_do_login, range(400)))
+        dt = time.perf_counter() - t0
+        self.assertEqual(len(codes), 400)
+        self.assertTrue(all(code in (200, 302, 401, 403, 429) for code in codes))
+        print(f"\n[LOAD TEST] 400 concurrent login attempts completed in {dt:.2f}s (no 500s)")
+
 
 if __name__ == "__main__":
     unittest.main()

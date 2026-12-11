@@ -130,7 +130,24 @@ def create_app(test_config=None):
         resp.headers["Referrer-Policy"] = "same-origin"
         resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self)"
         resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        if (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" not in request.args:
+        resp.headers["X-Permitted-Cross-Domain-Policies"] = "none"
+        resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; "
+            "img-src 'self' data: blob:; "
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self';"
+        )
+        if request.path.startswith("/api/") or request.path.startswith("/hr/"):
+            resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            resp.headers["Pragma"] = "no-cache"
+        elif (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" not in request.args:
             resp.headers["Cache-Control"] = "no-cache, must-revalidate"
         elif request.path.startswith("/static/"):
             resp.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
@@ -171,6 +188,7 @@ def create_app(test_config=None):
     @app.errorhandler(403)
     @app.errorhandler(404)
     @app.errorhandler(405)
+    @app.errorhandler(413)
     @app.errorhandler(400)
     def err(e):
         code = getattr(e, "code", 400)
