@@ -402,6 +402,14 @@
 {% endif %}
 
 <main class="wrap {% block wrapclass %}{% endblock %}">
+  {% if g.user and request.endpoint not in ('hr.dashboard', 'emp.dashboard', 'auth.login') %}
+  <div class="global-back-bar" style="margin-bottom:0.85rem;display:flex;align-items:center;">
+    <button type="button" class="btn sm" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.href='{{ url_for('hr.dashboard' if g.user['role']=='hr' else 'emp.dashboard') }}'; }" style="display:inline-flex;align-items:center;gap:6px;padding:0.4rem 0.85rem;min-height:34px;font-size:0.82rem;border-radius:10px;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>Back</span>
+    </button>
+  </div>
+  {% endif %}
   {{ flash_msgs() }}
   {% block content %}{% endblock %}
 </main>
