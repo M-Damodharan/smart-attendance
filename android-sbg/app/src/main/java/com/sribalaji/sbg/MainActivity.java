@@ -424,13 +424,13 @@ public class MainActivity extends AppCompatActivity {
                     if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
                         String errMsg;
                         if (canAuth == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
-                            errMsg = "Please register Fingerprint or Face Unlock in your phone settings.";
+                            errMsg = "Biometric Not Enrolled – Configure biometrics in device settings.";
                         } else if (canAuth == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) {
-                            errMsg = "Biometric authentication is not supported on this device.";
+                            errMsg = "Biometric Not Available – Register Fingerprint or Face Unlock in phone settings.";
                         } else if (canAuth == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
                             errMsg = "Biometric hardware is currently busy or unavailable. Please try again in a few moments.";
                         } else {
-                            errMsg = "Biometric authentication is not supported or ready on this device.";
+                            errMsg = "Biometric Not Available – Register Fingerprint or Face Unlock in phone settings.";
                         }
                         String safeErr = errMsg.replace("'", "\\'");
                         String js = String.format("if(window.onAndroidBiometricError){window.onAndroidBiometricError(-2, '%s', '%s');}",

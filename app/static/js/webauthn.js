@@ -74,7 +74,7 @@ window.WebAuthnHelper = (() => {
           supported: false,
           status: 'NONE_ENROLLED',
           mode: 'android_native',
-          message: 'Please register Fingerprint or Face Unlock in your phone settings.'
+          message: 'Biometric Not Enrolled – Configure biometrics in device settings.'
         };
       }
       if (st === 'NO_HARDWARE') {
@@ -82,7 +82,7 @@ window.WebAuthnHelper = (() => {
           supported: false,
           status: 'NO_HARDWARE',
           mode: 'android_native',
-          message: 'Biometric authentication is not supported on this device.'
+          message: 'Biometric Not Available – Register Fingerprint or Face Unlock in phone settings.'
         };
       }
       return {
@@ -110,7 +110,7 @@ window.WebAuthnHelper = (() => {
             supported: false,
             status: 'NONE_ENROLLED',
             mode: 'webauthn_platform',
-            message: 'Please register Fingerprint or Face Unlock in your phone settings.'
+            message: 'Biometric authentication is required. Please register Fingerprint or Face Unlock in your phone settings and try again.'
           };
         }
         return {
@@ -126,7 +126,7 @@ window.WebAuthnHelper = (() => {
       supported: false,
       status: 'UNSUPPORTED',
       mode: 'browser',
-      message: 'Biometric authentication is not supported on this device or browser.'
+      message: 'Biometric Not Available – Register Fingerprint or Face Unlock in phone settings.'
     };
   }
 

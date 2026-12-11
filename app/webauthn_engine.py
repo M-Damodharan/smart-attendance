@@ -156,6 +156,9 @@ def verify_registration_response(
         if not user_present:
             return False, "User presence verification failed.", None
 
+        if not user_verified:
+            return False, "Biometric Not Enrolled – Biometric user verification is strictly required.", None
+
         if not attested_cred:
             return False, "Authenticator did not include attested credential data.", None
 
