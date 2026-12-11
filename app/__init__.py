@@ -100,9 +100,9 @@ def create_app(test_config=None):
         try:
             css_path = os.path.join(app.static_folder, "css", "style.css")
             mtime = int(os.path.getmtime(css_path))
-            return dict(asset_v=f"20261209_{mtime}")
+            return dict(asset_v=f"20261211_{mtime}", web_version="2.0.0", app_version="2.0.0")
         except Exception:
-            return dict(asset_v="20261209_1150")
+            return dict(asset_v="20261211_200", web_version="2.0.0", app_version="2.0.0")
 
     @app.route("/sw.js")
     def service_worker():

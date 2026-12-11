@@ -42,7 +42,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS_NAME = "sbg_prefs";
     private static final String KEY_SERVER_URL = "server_url";
-    private static final String DEFAULT_SERVER_URL = "https://smart-attendance-one-omega.vercel.app";
+    private static final String DEFAULT_SERVER_URL = "https://smart-attendance-u7e6.onrender.com";
     private static final int PERMISSION_REQUEST_CODE = 1001;
 
     private WebView webView;
@@ -89,7 +89,7 @@ public class MainActivity extends AppCompatActivity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " SBG-AndroidApp/1.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " SBG-AndroidApp/2.0.0");
         webView.addJavascriptInterface(new AndroidBiometricBridge(), "AndroidBiometricBridge");
 
         webView.setWebViewClient(new WebViewClient() {
@@ -258,8 +258,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void loadServerUrl() {
         String serverUrl = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL);
-        // Automatically overwrite stale or temporary trycloudflare URLs from previous app versions
-        if (serverUrl.contains("trycloudflare.com")) {
+        // Automatically migrate stale trycloudflare or old vercel URLs to the live Render server
+        if (serverUrl.contains("trycloudflare.com") || serverUrl.contains("smart-attendance-one-omega.vercel.app")) {
             serverUrl = DEFAULT_SERVER_URL;
             prefs.edit().putString(KEY_SERVER_URL, DEFAULT_SERVER_URL).apply();
         }

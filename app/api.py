@@ -1190,7 +1190,7 @@ def save_theme():
 @bp.get("/health")
 def api_health():
     """Public health check endpoint for Render/Cloud monitoring."""
-    return jsonify(ok=True, status="healthy")
+    return jsonify(ok=True, status="healthy", web_version="2.0.0", app_version="2.0.0")
 
 
 @bp.post("/face/verify-pair")
