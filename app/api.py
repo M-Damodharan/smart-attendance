@@ -637,10 +637,15 @@ def punch():
                     return jsonify({"ok": False, "error": "Face Not Matching – Use Your Registered Face.", "face_not_clear": True}), 403
                 return jsonify({"ok": False, "error": face_res.get("error") or "Face Not Clear – Please look directly at the camera.", "face_not_clear": True}), 400
         elif not current_app.config.get("TESTING", False):
-            # Option A user (Phone Biometrics without stored photo template): prevent spoofing another registered employee
-            from .face_engine import find_matching_employee
+            # Option A user (Phone Biometrics without stored photo template):
+            # 1) Prevent spoofing another registered employee
+            # 2) Auto-bind this verified live face as their face_template so no other person can ever punch under this account
+            from .face_engine import find_matching_employee, register_face_for_employee
             other_match, other_sim = find_matching_employee(db, selfie, exclude_emp_id=user["id"], threshold=FACE_MATCH_THRESHOLD)
             if other_match:
+                return jsonify({"ok": False, "error": "Face Not Matching – Use Your Registered Face.", "face_not_clear": True}), 403
+            reg_ok, reg_msg, _ = register_face_for_employee(db, user["id"], selfie, registered_by_id=user["id"], force=False)
+            if not reg_ok:
                 return jsonify({"ok": False, "error": "Face Not Matching – Use Your Registered Face.", "face_not_clear": True}), 403
     else:
         # Live Camera Liveness & Face Verification fallback (used when phone WebAuthn / AndroidBiometricBridge is unavailable)
