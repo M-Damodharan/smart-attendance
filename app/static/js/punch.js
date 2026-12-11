@@ -19,18 +19,24 @@
   };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  // Check employee device enrollment status
+  // Check employee device enrollment & Android biometric status
   async function checkDeviceStatus() {
     try {
-      let hasBio = Boolean(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
-      if (hasBio && window.WebAuthnHelper && typeof window.WebAuthnHelper.isPlatformAuthenticatorReady === 'function') {
-        hasBio = await window.WebAuthnHelper.isPlatformAuthenticatorReady();
+      let bioInfo = { supported: Boolean(window.WebAuthnHelper && window.WebAuthnHelper.isSupported()), status: 'UNSUPPORTED' };
+      if (window.WebAuthnHelper && typeof window.WebAuthnHelper.detectBiometricStatus === 'function') {
+        bioInfo = await window.WebAuthnHelper.detectBiometricStatus();
       }
-      if (!hasBio) {
+      if (!bioInfo.supported) {
         isWebAuthnEnrolled = false;
         const banner = $('device-unregistered-banner');
         if (banner) banner.style.display = 'none';
-        setStep('st-faceid', 'ok', 'Live Camera Face ID ready', 'faceid-text');
+        if (bioInfo.status === 'NONE_ENROLLED') {
+          setStep('st-faceid', 'warn', bioInfo.message || 'Please register Fingerprint or Face Unlock in your phone settings.', 'faceid-text');
+        } else if (bioInfo.status === 'NO_HARDWARE' || bioInfo.mode === 'android_native') {
+          setStep('st-faceid', 'bad', bioInfo.message || 'Biometric authentication is not supported on this device.', 'faceid-text');
+        } else {
+          setStep('st-faceid', 'ok', 'Live Camera Face ID ready', 'faceid-text');
+        }
         return;
       }
       const res = await fetch('/api/webauthn/status');
@@ -538,8 +544,7 @@
       }
       const selfie = selfieObj.dataUrl;
 
-      // 3. Phone Biometric Authentication (Android BiometricPrompt / Apple Face ID & Touch ID)
-      //    with automatic multi-device registration & Live Camera Face ID fallback for Android phones
+      // 3. Step 1: Android Native BiometricPrompt / WebAuthn Platform Authenticator
       let webauthnAssertion = null;
       let useLiveCameraFallback = !(window.WebAuthnHelper && window.WebAuthnHelper.isSupported());
       if (!useLiveCameraFallback && window.WebAuthnHelper && typeof window.WebAuthnHelper.isPlatformAuthenticatorReady === 'function') {

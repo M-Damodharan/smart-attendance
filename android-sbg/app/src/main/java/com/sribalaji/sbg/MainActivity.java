@@ -391,6 +391,21 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public String getBiometricCapabilities() {
+            String status = getBiometricStatus();
+            PackageManager pm = getPackageManager();
+            boolean hasFingerprint = pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+            boolean hasFace = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    && pm.hasSystemFeature(PackageManager.FEATURE_FACE);
+            return String.format(
+                    "{\"status\":\"%s\",\"fingerprint\":%s,\"face\":%s}",
+                    status.replace("\"", ""),
+                    hasFingerprint ? "true" : "false",
+                    hasFace ? "true" : "false"
+            );
+        }
+
+        @JavascriptInterface
         public String getDeviceHardwareId() {
             return getOrCreateHardwareToken();
         }
@@ -409,9 +424,9 @@ public class MainActivity extends AppCompatActivity {
                     if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
                         String errMsg;
                         if (canAuth == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
-                            errMsg = "Biometric setup required: Please enroll your fingerprint or face unlock in Android phone Settings. Device PIN, pattern, and password are not accepted for attendance.";
+                            errMsg = "Please register Fingerprint or Face Unlock in your phone settings.";
                         } else if (canAuth == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) {
-                            errMsg = "Biometric hardware required: This device does not support fingerprint or face authentication. Attendance punching requires a biometric-supported phone.";
+                            errMsg = "Biometric authentication is not supported on this device.";
                         } else if (canAuth == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
                             errMsg = "Biometric hardware is currently busy or unavailable. Please try again in a few moments.";
                         } else {

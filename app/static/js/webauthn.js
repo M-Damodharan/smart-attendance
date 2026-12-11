@@ -1,6 +1,7 @@
 /**
- * Phone Owner Face ID / Biometric Authentication Helper (WebAuthn / Passkeys)
- * Supports Apple Face ID on iPhone and Biometric Face/Fingerprint on Android.
+ * Android Native Biometric & WebAuthn Platform Authenticator Helper
+ * Uses AndroidX BiometricPrompt (Fingerprint / Face Unlock) inside the SBG Android App,
+ * and standard WebAuthn platform authenticators in supported browsers.
  */
 window.WebAuthnHelper = (() => {
   // Convert ArrayBuffer to URL-safe base64 string
@@ -41,6 +42,94 @@ window.WebAuthnHelper = (() => {
     return '';
   }
 
+  async function detectBiometricStatus() {
+    if (window.AndroidBiometricBridge) {
+      let st = 'UNAVAILABLE';
+      let caps = { fingerprint: false, face: false };
+      try {
+        if (typeof window.AndroidBiometricBridge.getBiometricCapabilities === 'function') {
+          caps = JSON.parse(window.AndroidBiometricBridge.getBiometricCapabilities() || '{}');
+          st = caps.status || st;
+        } else if (typeof window.AndroidBiometricBridge.getBiometricStatus === 'function') {
+          st = window.AndroidBiometricBridge.getBiometricStatus();
+        } else if (window.AndroidBiometricBridge.isBiometricAvailable && window.AndroidBiometricBridge.isBiometricAvailable()) {
+          st = 'READY';
+        }
+      } catch (e) {
+        st = 'UNAVAILABLE';
+      }
+
+      if (st === 'READY') {
+        return {
+          supported: true,
+          status: 'READY',
+          mode: 'android_native',
+          fingerprint: !!caps.fingerprint,
+          face: !!caps.face,
+          message: 'Android Biometrics ready (Fingerprint / Face Unlock).'
+        };
+      }
+      if (st === 'NONE_ENROLLED') {
+        return {
+          supported: false,
+          status: 'NONE_ENROLLED',
+          mode: 'android_native',
+          message: 'Please register Fingerprint or Face Unlock in your phone settings.'
+        };
+      }
+      if (st === 'NO_HARDWARE') {
+        return {
+          supported: false,
+          status: 'NO_HARDWARE',
+          mode: 'android_native',
+          message: 'Biometric authentication is not supported on this device.'
+        };
+      }
+      return {
+        supported: false,
+        status: st,
+        mode: 'android_native',
+        message: 'Biometric hardware is currently unavailable. Please try again.'
+      };
+    }
+
+    // Browser-based check: WebAuthn platform authenticator (no iOS LocalAuthentication / Apple Face ID calls)
+    if (window.PublicKeyCredential && navigator.credentials && navigator.credentials.create) {
+      try {
+        if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+          const avail = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+          if (avail) {
+            return {
+              supported: true,
+              status: 'READY',
+              mode: 'webauthn_platform',
+              message: 'Device Biometric Passkey ready.'
+            };
+          }
+          return {
+            supported: false,
+            status: 'NONE_ENROLLED',
+            mode: 'webauthn_platform',
+            message: 'Please register Fingerprint or Face Unlock in your phone settings.'
+          };
+        }
+        return {
+          supported: true,
+          status: 'READY',
+          mode: 'webauthn_platform',
+          message: 'Device Biometric Passkey ready.'
+        };
+      } catch (e) {}
+    }
+
+    return {
+      supported: false,
+      status: 'UNSUPPORTED',
+      mode: 'browser',
+      message: 'Biometric authentication is not supported on this device or browser.'
+    };
+  }
+
   function isSupported() {
     if (window.AndroidBiometricBridge && typeof window.AndroidBiometricBridge.isBiometricAvailable === 'function') {
       try {
@@ -72,13 +161,11 @@ window.WebAuthnHelper = (() => {
   }
 
   function getDeviceModelName() {
-    if (window.AndroidBiometricBridge) return 'Android Phone (Native Face ID)';
+    if (window.AndroidBiometricBridge) return 'Android Phone (Fingerprint / Face Unlock)';
     const ua = navigator.userAgent;
-    if (/iPhone/i.test(ua)) return 'iPhone (Face ID)';
-    if (/iPad/i.test(ua)) return 'iPad (Face ID / Touch ID)';
     if (/Android/i.test(ua)) return 'Android Phone (Biometric)';
-    if (/Macintosh/i.test(ua)) return 'Mac (Touch ID)';
     if (/Windows/i.test(ua)) return 'Windows PC (Windows Hello)';
+    if (/Macintosh/i.test(ua)) return 'Desktop (Platform Biometric)';
     return 'Mobile Phone';
   }
 
@@ -97,9 +184,9 @@ window.WebAuthnHelper = (() => {
       if (typeof window.AndroidBiometricBridge.getBiometricStatus === 'function') {
         const st = window.AndroidBiometricBridge.getBiometricStatus();
         if (st === 'NONE_ENROLLED') {
-          throw new Error('Biometric setup required: Please enroll your fingerprint or face unlock in Android phone Settings. PIN, pattern, and password are not accepted.');
+          throw new Error('Please register Fingerprint or Face Unlock in your phone settings.');
         } else if (st === 'NO_HARDWARE') {
-          throw new Error('Biometric hardware required: This phone does not support fingerprint or face authentication. Attendance requires a biometric-supported phone.');
+          throw new Error('Biometric authentication is not supported on this device.');
         } else if (st !== 'READY' && !window.AndroidBiometricBridge.isBiometricAvailable()) {
           throw new Error('Biometric authentication is not ready or unavailable (' + st + ').');
         }
@@ -213,9 +300,9 @@ window.WebAuthnHelper = (() => {
       if (typeof window.AndroidBiometricBridge.getBiometricStatus === 'function') {
         const st = window.AndroidBiometricBridge.getBiometricStatus();
         if (st === 'NONE_ENROLLED') {
-          throw new Error('Biometric setup required: Please enroll your fingerprint or face unlock in Android phone Settings. PIN, pattern, and password are not accepted for attendance.');
+          throw new Error('Please register Fingerprint or Face Unlock in your phone settings.');
         } else if (st === 'NO_HARDWARE') {
-          throw new Error('Biometric hardware required: This phone does not support fingerprint or face authentication. Attendance punching requires a biometric-supported phone.');
+          throw new Error('Biometric authentication is not supported on this device.');
         } else if (st !== 'READY' && !window.AndroidBiometricBridge.isBiometricAvailable()) {
           throw new Error('Biometric authentication is not ready or unavailable (' + st + ').');
         }
@@ -296,6 +383,7 @@ window.WebAuthnHelper = (() => {
   return {
     isSupported,
     isPlatformAuthenticatorReady,
+    detectBiometricStatus,
     getDeviceModelName,
     enrollDevice,
     getPunchAssertion

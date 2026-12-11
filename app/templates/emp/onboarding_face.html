@@ -14,23 +14,23 @@
       </div>
     </div>
 
-    <!-- Option A: Phone Native Biometrics (Android BiometricPrompt / Apple Face ID) -->
+    <!-- Option A: Android Native Biometrics (Fingerprint / Face Unlock) -->
     <div id="phoneFaceIdEnrollBox" style="background:linear-gradient(135deg,rgba(13,148,136,0.12),rgba(37,99,235,0.12));border:2px solid var(--brand-accent,#0d9488);border-radius:16px;padding:1.25rem;margin-bottom:1.5rem">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:10px">
           <span style="font-size:1.75rem">📱</span>
           <div>
-            <h3 style="margin:0;font-size:1.05rem;font-weight:700">Option A — Phone Native Biometrics (Recommended)</h3>
-            <span style="font-size:0.75rem;color:var(--brand-accent,#0d9488);font-weight:700">ANDROID FINGERPRINT / FACE UNLOCK &bull; iOS APPLE FACE ID</span>
+            <h3 style="margin:0;font-size:1.05rem;font-weight:700">Option A — Android Phone Biometrics (Recommended)</h3>
+            <span style="font-size:0.75rem;color:var(--brand-accent,#0d9488);font-weight:700">ANDROID FINGERPRINT &bull; NATIVE FACE UNLOCK &bull; AUTO-DETECT</span>
           </div>
         </div>
         <span class="badge b-approved" style="font-size:0.7rem;">No Photos Required</span>
       </div>
       <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 12px;line-height:1.45">
-        Bind this phone's hardware biometrics (Android BiometricPrompt or Apple Face ID) directly to your employee account. Raw fingerprint or Face ID data never leaves your phone.
+        Bind your Android phone's built-in Fingerprint sensor or Face Unlock directly to your employee account. Android automatically selects your enrolled biometric method. Raw biometric data never leaves your phone.
       </p>
       <button type="button" id="btnEnrollPhoneFaceId" class="btn primary big block" style="font-weight:700">
-        📱 Register Phone Face ID / Fingerprint (iOS &amp; Android)
+        📱 Register Phone Fingerprint / Face Unlock
       </button>
       <div id="enrollStatus" style="margin-top:8px;font-size:0.82rem;display:none"></div>
     </div>
@@ -497,21 +497,32 @@
     });
   });
 
-  // 1-Tap Native Phone Face ID Binding (iOS Face ID & Android Fingerprint / Face Unlock)
+  // 1-Tap Android Native Biometric Binding (Fingerprint / Face Unlock auto-detected)
   const btnEnrollPhoneFaceId = document.getElementById('btnEnrollPhoneFaceId');
   const enrollStatus = document.getElementById('enrollStatus');
   if (btnEnrollPhoneFaceId && window.WebAuthnHelper) {
-    if (!window.WebAuthnHelper.isSupported() && enrollStatus) {
-      enrollStatus.style.display = 'block';
-      enrollStatus.style.color = '#f59e0b';
-      enrollStatus.textContent = 'Note: Ensure HTTPS is active (or use the Android app) and Fingerprint / Face ID is enabled in phone Settings.';
+    if (typeof window.WebAuthnHelper.detectBiometricStatus === 'function') {
+      window.WebAuthnHelper.detectBiometricStatus().then(info => {
+        if (!enrollStatus) return;
+        enrollStatus.style.display = 'block';
+        if (info.supported) {
+          enrollStatus.style.color = '#10b981';
+          enrollStatus.textContent = '✓ ' + info.message;
+        } else if (info.status === 'NONE_ENROLLED') {
+          enrollStatus.style.color = '#f59e0b';
+          enrollStatus.textContent = '⚠️ ' + info.message;
+        } else {
+          enrollStatus.style.color = '#ef4444';
+          enrollStatus.textContent = '⚠️ ' + info.message;
+        }
+      }).catch(() => {});
     }
     btnEnrollPhoneFaceId.addEventListener('click', async () => {
       btnEnrollPhoneFaceId.disabled = true;
-      btnEnrollPhoneFaceId.textContent = 'Authenticating Phone Face ID / Fingerprint…';
+      btnEnrollPhoneFaceId.textContent = 'Authenticating Phone Biometrics…';
       enrollStatus.style.display = 'block';
       enrollStatus.style.color = 'var(--text-muted)';
-      enrollStatus.textContent = 'Please confirm with your Face ID or Fingerprint on your phone…';
+      enrollStatus.textContent = 'Please confirm with your Fingerprint or Face Unlock on your phone…';
 
       try {
         const res = await window.WebAuthnHelper.enrollDevice();
@@ -520,9 +531,9 @@
         setTimeout(() => location.href = '/punch', 1000);
       } catch (err) {
         btnEnrollPhoneFaceId.disabled = false;
-        btnEnrollPhoneFaceId.textContent = '📱 Retry Phone Face ID / Fingerprint';
+        btnEnrollPhoneFaceId.textContent = '📱 Retry Phone Fingerprint / Face Unlock';
         enrollStatus.style.color = '#ef4444';
-        enrollStatus.textContent = 'Setup failed: ' + (err.message || 'Cancelled by user');
+        enrollStatus.textContent = err.message || 'Biometric setup cancelled.';
       }
     });
   }
