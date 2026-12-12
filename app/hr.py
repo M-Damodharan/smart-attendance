@@ -261,13 +261,24 @@ def employee_form(eid=None):
         if not code or not name or role not in ("employee", "hr"):
             flash("Employee code and name are required.", "err")
         else:
+            from .permissions import is_admin_user
+            new_active = 1 if f.get("active") else 0
+            if emp and new_active == 0:
+                is_last_hr = (emp["role"] == "hr" and db.execute("SELECT COUNT(*) FROM employees WHERE role='hr' AND active=1 AND id<>?", (emp["id"],)).fetchone()[0] == 0)
+                if emp["id"] == g.user["id"] or is_admin_user(emp) or is_last_hr:
+                    new_active = 1
+                    flash("System Administrator / active HR account cannot be deactivated.", "info")
             vals = (code, name, f.get("email", "").strip(), f.get("phone", "").strip(), f.get("department", "").strip(),
                     f.get("designation", "").strip(), role, shift_id, office_id,
-                    category_id, f.get("joined_on") or d2s(today()), 1 if f.get("active") else 0)
+                    category_id, f.get("joined_on") or d2s(today()), new_active)
             try:
                 if emp:
                     db.execute("UPDATE employees SET emp_code=?, name=?, email=?, phone=?, department=?, designation=?, "
                                "role=?, shift_id=?, office_id=?, category_id=?, joined_on=?, active=? WHERE id=?", (*vals, emp["id"]))
+                    if new_active == 1:
+                        db.execute("UPDATE employees SET block_reason=NULL, blocked_at=NULL WHERE id=?", (emp["id"],))
+                    from .auth import clear_user_cache
+                    clear_user_cache(emp["id"])
                     audit("EMPLOYEE_UPDATE", "employee", emp["id"], f"{code} {name} (cat={category_id})")
                     flash("Employee updated successfully.", "ok")
                 else:
@@ -1695,7 +1706,7 @@ def toggle_access(eid):
     from .permissions import is_admin_user
     db = get_db()
     emp = db.execute("SELECT * FROM employees WHERE id=?", (eid,)).fetchone() or abort(404)
-    if emp["id"] == g.user["id"]:
+    if emp["active"] and emp["id"] == g.user["id"]:
         flash("You cannot revoke your own access.", "err")
     elif emp["active"] and is_admin_user(emp):
         flash("System Administrator account cannot be deactivated.", "err")
@@ -1706,7 +1717,7 @@ def toggle_access(eid):
         if new == 0:
             db.execute("UPDATE employees SET active=0, session_version=COALESCE(session_version, 1) + 1 WHERE id=?", (eid,))
         else:
-            db.execute("UPDATE employees SET active=1 WHERE id=?", (eid,))
+            db.execute("UPDATE employees SET active=1, block_reason=NULL, blocked_at=NULL WHERE id=?", (eid,))
         clear_user_cache(eid)
         audit("ACCESS_GRANTED" if new else "ACCESS_REVOKED", "employee", eid, emp["emp_code"])
         db.commit()

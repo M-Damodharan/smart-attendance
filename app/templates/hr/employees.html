@@ -57,13 +57,15 @@
     <td class="emp-actions-col" style="text-align:right">
       <div class="emp-actions-group">
         <a class="btn sm emp-action-btn" href="{{ url_for('hr.employee_form', eid=r['id']) }}">Edit</a>
-        {% if r['id'] != g.user['id'] %}
+        {% if r['id'] != g.user['id'] or not r['active'] %}
         <form method="post" action="{{ url_for('hr.toggle_access', eid=r['id']) }}" class="inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn sm emp-action-btn {{ 'btn-revoke' if r['active'] else 'btn-grant' }}" title="{{ 'Revoke access' if r['active'] else 'Grant access' }}">
             {{ 'Revoke' if r['active'] else 'Grant' }}
           </button>
         </form>
+        {% endif %}
+        {% if r['id'] != g.user['id'] %}
         <form method="post" action="{{ url_for('hr.delete_employee', eid=r['id']) }}" class="inline" onsubmit="return confirm('⚠️ PERMANENT DELETE WARNING: Are you sure you want to completely delete employee {{ r['name'] }} ({{ r['emp_code'] }})?\n\nAll attendance records, punch selfies, leaves, OD, permissions, and biometric credentials will be permanently erased.\nThis action CANNOT be undone.');">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="confirm" value="{{ r['emp_code'] }}">
