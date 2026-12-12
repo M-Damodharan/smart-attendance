@@ -315,9 +315,22 @@ def login(login_type=None):
             if blocked_u:
                 try:
                     if check_password_hash(blocked_u["password_hash"], pw) or check_password_hash(blocked_u["password_hash"], pw.strip()):
-                        reason = blocked_u["block_reason"] or "Account locked by AI Security Shield due to buddy punch / biometric policy violation."
-                        flash(f"🚨 Access Denied (Account Blocked by AI): {reason} Please contact HR for permission to unlock your account.", "err")
-                        return render_template("login.html", active_type=login_type_post or "employee"), 403
+                        from .permissions import is_admin_user
+                        if is_admin_user(blocked_u) or blocked_u["role"] == "hr":
+                            db.execute("UPDATE employees SET active=1, block_reason=NULL, blocked_at=NULL WHERE id=?", (blocked_u["id"],))
+                            db.commit()
+                            clear_user_cache(blocked_u["id"])
+                            u = db.execute(
+                                "SELECT e.*, c.code as category_code, c.name as category_name FROM employees e "
+                                "LEFT JOIN employee_categories c ON c.id=e.category_id "
+                                "WHERE e.id=?",
+                                (blocked_u["id"],)
+                            ).fetchone()
+                            is_pw_valid = True
+                        else:
+                            reason = blocked_u["block_reason"] or "Account locked by AI Security Shield due to buddy punch / biometric policy violation."
+                            flash(f"🚨 Access Denied (Account Blocked by AI): {reason} Please contact HR for permission to unlock your account.", "err")
+                            return render_template("login.html", active_type=login_type_post or "employee"), 403
                 except Exception:
                     pass
         if u and is_pw_valid:
