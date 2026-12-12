@@ -973,22 +973,7 @@ if (document.readyState === 'loading') {
     } catch (e) {}
   }
 
-  // Gently pre-warm top 3 primary navigation links without competing with active render
-  function prewarmNav() {
-    if (navigator.connection && navigator.connection.saveData) return;
-    const links = Array.from(document.querySelectorAll('nav.nav a[href], .brand[href]')).slice(0, 3);
-    links.forEach((a, idx) => {
-      setTimeout(() => prefetchUrl(a.getAttribute('href')), 400 + idx * 450);
-    });
-  }
-
-  if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(prewarmNav, { timeout: 2500 });
-  } else {
-    setTimeout(prewarmNav, 900);
-  }
-
-  // Prefetch on hover (desktop) or touchstart (mobile / Android WebView)
+  // Prefetch only on intentional hover (desktop) so page refresh has zero background contention
   document.addEventListener('pointerenter', function(e) {
     if (!e.target || typeof e.target.closest !== 'function') return;
     const a = e.target.closest('a');

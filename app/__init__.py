@@ -134,7 +134,9 @@ def create_app(test_config=None):
         resp.headers["Referrer-Policy"] = "same-origin"
         resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self)"
         resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        if (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" not in request.args:
+        if (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" in request.args:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" not in request.args:
             resp.headers["Cache-Control"] = "no-cache, must-revalidate"
         elif request.path.startswith("/static/"):
             resp.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"

@@ -34,16 +34,19 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 2. Core JS/CSS logic files: Network-first to always run the latest bug fixes, fallback to cache offline
+  // 2. Core JS/CSS logic files: Stale-While-Revalidate for 0ms instant refresh while updating in background
   if (url.origin === location.origin && (url.pathname.includes('/js/') || url.pathname.includes('/css/'))) {
     event.respondWith(
-      fetch(req).then(networkResponse => {
-        if (networkResponse && networkResponse.status === 200) {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
-        }
-        return networkResponse;
-      }).catch(() => caches.match(req))
+      caches.match(req).then(cached => {
+        const networkPromise = fetch(req).then(networkResponse => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
+          }
+          return networkResponse;
+        }).catch(() => cached);
+        return cached || networkPromise;
+      })
     );
     return;
   }
