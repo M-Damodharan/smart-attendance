@@ -522,7 +522,7 @@
 
       // 2. Capture live attendance selfie snapshot with fast face clarity check (no artificial delay)
       promptEl.textContent = 'Step 2/2: Checking face clarity & lighting…';
-      let selfieObj = grab(480, 360, 0.80);
+      let selfieObj = grab(384, 288, 0.72);
 
       // If camera frame was settling, retry once after 80ms
       if (!selfieObj.clarity.isClear) {
@@ -530,7 +530,7 @@
           try { await video.play(); } catch(e){}
         }
         await sleep(80);
-        selfieObj = grab(480, 360, 0.80);
+        selfieObj = grab(384, 288, 0.72);
       }
 
       // Face Not Clear / Dark -> POP-UP modal and DO NOT TAKE PUNCH!
@@ -561,7 +561,6 @@
         try {
           await window.WebAuthnHelper.enrollDevice();
           isWebAuthnEnrolled = true;
-          checkDeviceStatus();
         } catch (enrollErr) {
           throw new Error((enrollErr && enrollErr.message) || 'Biometric Registration Required – Contact HR or administrator.');
         }

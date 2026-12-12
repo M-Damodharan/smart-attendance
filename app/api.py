@@ -214,7 +214,7 @@ def evaluate_geo(user, lat, lng, acc):
 
 
 def _save_selfie(im, user, kind):
-    im.thumbnail((640, 640))
+    im.thumbnail((480, 480))
     name = f"{user['emp_code']}_{today():%Y%m%d}_{kind}_{now():%H%M%S}.jpg"
     save_photo(im, name, user["emp_code"])
     return name

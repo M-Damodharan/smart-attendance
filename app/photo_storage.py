@@ -35,7 +35,7 @@ def save_photo(
     # 1. Convert to bytes and save to local disk
     if isinstance(image_or_bytes, Image.Image):
         buf = io.BytesIO()
-        image_or_bytes.save(buf, format="JPEG", quality=82)
+        image_or_bytes.save(buf, format="JPEG", quality=72)
         raw_bytes = buf.getvalue()
         with open(local_path, "wb") as f:
             f.write(raw_bytes)
@@ -44,20 +44,9 @@ def save_photo(
         with open(local_path, "wb") as f:
             f.write(raw_bytes)
 
-    # 2. Replicate to durable cloud database (Turso LibSQL Cloud)
+    # 2. Replicate to durable cloud database (Turso LibSQL Cloud; table ensured in db.py SCHEMA)
     try:
         db = get_db()
-        db.execute(
-            """
-            CREATE TABLE IF NOT EXISTS durable_photos (
-                filename TEXT PRIMARY KEY,
-                emp_code TEXT,
-                photo_data TEXT,
-                mime_type TEXT,
-                created_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
-            )
-            """
-        )
         b64_content = base64.b64encode(raw_bytes).decode("ascii")
         db.execute(
             """
