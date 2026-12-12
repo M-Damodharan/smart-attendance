@@ -540,6 +540,19 @@ def init_db(app):
         from app.turso_db import connect_turso
         con = connect_turso(app.config["TURSO_DATABASE_URL"], app.config["TURSO_AUTH_TOKEN"])
         print("[setup] Active 24/7 Turso Cloud Database connected in AWS Mumbai.")
+        # Fast-path on Vercel serverless cold starts when schema is already initialized
+        if (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) and not os.environ.get("FORCE_DB_INIT"):
+            try:
+                tbls = {r[0] for r in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('employees','user_permissions','user_preferences','password_reset_tokens')"
+                ).fetchall()}
+                if len(tbls) == 4:
+                    emp_cols = {c[1] for c in con.execute("PRAGMA table_info(employees)").fetchall()}
+                    if "totp_secret" in emp_cols and "session_version" in emp_cols:
+                        con.close()
+                        return
+            except Exception:
+                pass
     else:
         con = sqlite3.connect(db_file)
         con.execute("PRAGMA journal_mode = WAL")          # concurrent readers while writing
