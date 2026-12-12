@@ -100,9 +100,9 @@ def create_app(test_config=None):
         try:
             css_path = os.path.join(app.static_folder, "css", "style.css")
             mtime = int(os.path.getmtime(css_path))
-            return dict(asset_v=f"20261211_{mtime}", web_version="2.0.0", app_version="2.0.0")
+            return dict(asset_v=f"20261212_{mtime}", web_version="2.0.0", app_version="3.0.0")
         except Exception:
-            return dict(asset_v="20261211_200", web_version="2.0.0", app_version="2.0.0")
+            return dict(asset_v="20261212_300", web_version="2.0.0", app_version="3.0.0")
 
     @app.route("/sw.js")
     def service_worker():
@@ -114,11 +114,15 @@ def create_app(test_config=None):
         return resp
 
     @app.route("/download/apk")
+    @app.route("/download/SBG.apk")
     def download_apk():
         import os
-        from flask import send_from_directory
+        from flask import redirect, send_from_directory
         dl_dir = os.path.join(app.static_folder, "downloads")
-        return send_from_directory(dl_dir, "SBG.apk", as_attachment=True, download_name="SBG.apk", mimetype="application/vnd.android.package-archive")
+        apk_path = os.path.join(dl_dir, "SBG.apk")
+        if os.path.exists(apk_path):
+            return send_from_directory(dl_dir, "SBG.apk", as_attachment=True, download_name="SBG.apk", mimetype="application/vnd.android.package-archive")
+        return redirect("https://github.com/M-Damodharan/smart-attendance/raw/main/app/static/downloads/SBG.apk")
 
     import gzip
 
