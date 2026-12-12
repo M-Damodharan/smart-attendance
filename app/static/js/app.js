@@ -879,11 +879,11 @@ document.addEventListener('click', function(e) {
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
-    fetchNotifications(false);
+    setTimeout(() => fetchNotifications(false), 900);
     setInterval(() => { if (!document.hidden) fetchNotifications(false); }, 45000);
   });
 } else {
-  fetchNotifications(false);
+  setTimeout(() => fetchNotifications(false), 900);
   setInterval(() => { if (!document.hidden) fetchNotifications(false); }, 45000);
 }
 
@@ -1106,8 +1106,9 @@ if (document.readyState === 'loading') {
 
     const targetUrl = new URL(link.href || href, window.location.href);
 
-    // Let hardware/biometric camera pages navigate natively with immediate visual feedback
-    if (targetUrl.pathname === '/punch' || targetUrl.pathname === '/face-change' || targetUrl.pathname.includes('/onboarding-face')) {
+    // Let pages with dedicated page-level scripts navigate natively in 1 request (avoid double-fetch)
+    const nativeNavPaths = ['/punch', '/face-change', '/onboarding-face', '/theme', '/hr/powerbi-dashboard', '/hr/settings', '/hr/employees', '/hr/reports', '/hr/payroll', '/hr/attendance'];
+    if (nativeNavPaths.some(p => targetUrl.pathname === p || targetUrl.pathname.startsWith(p + '/'))) {
       startProgress();
       return;
     }

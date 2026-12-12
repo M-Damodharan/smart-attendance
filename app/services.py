@@ -822,6 +822,18 @@ def check_and_sync_missed_punches(db=None):
     2. Sends an automatic notification to HR (target_role='hr') with employee details and date/time.
     3. Leaves mp_resolved = 0 so it stays in the HR Missed Punch List until HR reviews and resolves it.
     """
+    import time as _time
+    from flask import current_app
+    global _LAST_MP_SYNC_TS
+    is_testing = False
+    try:
+        is_testing = bool(current_app.config.get("TESTING", False))
+    except Exception:
+        pass
+    if (not is_testing) and (_time.time() - globals().get("_LAST_MP_SYNC_TS", 0.0) < 90.0):
+        return False
+    _LAST_MP_SYNC_TS = _time.time()
+
     if db is None:
         db = get_db()
 
