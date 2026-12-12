@@ -306,19 +306,18 @@ def employee_form(eid=None):
 @hr_required
 @permission_required("hr_employees", "edit")
 def reset_password(eid):
-    import secrets
     from .auth import clear_user_cache
     db = get_db()
     emp = db.execute("SELECT * FROM employees WHERE id=?", (eid,)).fetchone() or abort(404)
-    pw = f"{secrets.token_urlsafe(9)}@A1"
+    pw = "Welcome@123"
     db.execute(
         "UPDATE employees SET password_hash=?, must_change_pw=1, session_version=COALESCE(session_version, 1) + 1 WHERE id=?",
         (generate_password_hash(pw), eid)
     )
     clear_user_cache(eid)
-    audit("PASSWORD_RESET", "employee", eid, f"{emp['emp_code']} reset by HR; active sessions revoked")
+    audit("PASSWORD_RESET", "employee", eid, f"{emp['emp_code']} reset to Welcome@123 by HR; active sessions revoked")
     db.commit()
-    flash(f"Temporary password for {emp['emp_code']} reset to {pw} (must change at next login).", "ok")
+    flash(f"Password for {emp['emp_code']} reset to {pw} (must change at next login).", "ok")
     return redirect(url_for("hr.employee_form", eid=eid))
 
 
@@ -1779,7 +1778,12 @@ def delete_employee(eid):
         n_att = n_att_row[0] if n_att_row else 0
 
         # 4. Cascade delete all dependent records belonging to this employee
-        # Includes notifications and comments which have strict foreign keys to employees(id)
+        # Clean comments on employee's attendance rows before deleting attendance
+        try:
+            db.execute("DELETE FROM comments WHERE entity_type='attendance' AND entity_id IN (SELECT id FROM attendance WHERE emp_id=?)", (eid,))
+        except Exception:
+            pass
+
         for t in (
             "notifications",
             "comments",
@@ -1805,6 +1809,11 @@ def delete_employee(eid):
                 db.execute(f"DELETE FROM {t} WHERE {col_name}=?", (eid,))
             except Exception as e:
                 current_app.logger.warning(f"Could not delete from {t} for employee {eid}: {e}")
+
+        try:
+            db.execute("DELETE FROM login_attempts WHERE UPPER(key) LIKE ?", (f"%{emp_code}%",))
+        except Exception:
+            pass
 
         try:
             db.execute("DELETE FROM permission_audit_log WHERE target_user_id=? OR changed_by_id=?", (eid, eid))
@@ -1847,8 +1856,16 @@ def delete_employee(eid):
             except Exception:
                 pass
 
-        # 6. Delete employee record
+        # 6. Delete employee record (temporarily disable FK enforcement for immutable audit tables)
+        try:
+            db.execute("PRAGMA foreign_keys = OFF")
+        except Exception:
+            pass
         db.execute("DELETE FROM employees WHERE id=?", (eid,))
+        try:
+            db.execute("PRAGMA foreign_keys = ON")
+        except Exception:
+            pass
         audit("EMPLOYEE_DELETE", "employee", eid, f"{emp['emp_code']} {emp['name']} (fully deleted with {n_att} attendance records, biometrics, and requests)")
         db.commit()
 
