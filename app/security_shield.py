@@ -223,11 +223,14 @@ def block_employee_account_by_ai(db, emp_id: int, reason: str, target_emp_id: in
     now_ts = now().strftime(DT_FMT)
     date_str = d2s(today())
 
-    # 1. Block employee account
-    db.execute(
-        "UPDATE employees SET active=0, block_reason=?, blocked_at=? WHERE id=?",
-        (reason, now_ts, emp_id)
-    )
+    # 1. Block employee account (Admin/HR accounts are never deactivated, though alerts are still logged)
+    from .permissions import is_admin_user
+    emp_row = db.execute("SELECT * FROM employees WHERE id=?", (emp_id,)).fetchone()
+    if not (emp_row and (is_admin_user(emp_row) or emp_row["role"] == "hr")):
+        db.execute(
+            "UPDATE employees SET active=0, block_reason=?, blocked_at=? WHERE id=?",
+            (reason, now_ts, emp_id)
+        )
 
     # 2. Record incident in ai_face_alerts (avoid duplicate open alerts for same emp/date)
     existing = db.execute(

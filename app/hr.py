@@ -183,11 +183,27 @@ def dashboard():
 @hr_required
 @permission_required("hr_employees", "view")
 def employees():
-    rows = get_db().execute(
+    from .permissions import is_admin_user
+    from .auth import clear_user_cache
+    db = get_db()
+    rows = db.execute(
         "SELECT e.*, s.name shift_name, o.name office_name, c.name category_name FROM employees e "
         "LEFT JOIN shifts s ON s.id=e.shift_id LEFT JOIN offices o ON o.id=e.office_id "
         "LEFT JOIN employee_categories c ON c.id=e.category_id ORDER BY e.role DESC, e.emp_code"
     ).fetchall()
+    healed = False
+    for r in rows:
+        if not r["active"] and is_admin_user(r):
+            db.execute("UPDATE employees SET active=1, block_reason=NULL, blocked_at=NULL WHERE id=?", (r["id"],))
+            clear_user_cache(r["id"])
+            healed = True
+    if healed:
+        db.commit()
+        rows = db.execute(
+            "SELECT e.*, s.name shift_name, o.name office_name, c.name category_name FROM employees e "
+            "LEFT JOIN shifts s ON s.id=e.shift_id LEFT JOIN offices o ON o.id=e.office_id "
+            "LEFT JOIN employee_categories c ON c.id=e.category_id ORDER BY e.role DESC, e.emp_code"
+        ).fetchall()
     return render_template("hr/employees.html", rows=rows)
 
 
