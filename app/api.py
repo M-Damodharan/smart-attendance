@@ -1125,6 +1125,11 @@ def mark_notification_read(nid):
             (nid, uid)
         )
     db.commit()
+    try:
+        from .turso_db import clear_turso_cache
+        clear_turso_cache()
+    except Exception:
+        pass
     return jsonify(ok=True)
 
 
@@ -1150,6 +1155,11 @@ def mark_all_notifications_read():
     except Exception:
         pass
     db.commit()
+    try:
+        from .turso_db import clear_turso_cache
+        clear_turso_cache()
+    except Exception:
+        pass
     return jsonify(ok=True)
 
 
@@ -1170,6 +1180,11 @@ def clear_all_notifications():
             (uid,)
         )
     db.commit()
+    try:
+        from .turso_db import clear_turso_cache
+        clear_turso_cache()
+    except Exception:
+        pass
     return jsonify(ok=True)
 
 
@@ -1190,6 +1205,11 @@ def delete_notification(nid):
             (nid, uid)
         )
     db.commit()
+    try:
+        from .turso_db import clear_turso_cache
+        clear_turso_cache()
+    except Exception:
+        pass
     return jsonify(ok=True)
 
 

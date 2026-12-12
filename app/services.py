@@ -861,6 +861,7 @@ def check_and_sync_missed_punches(db=None):
                 if r["status"] != "MP" or r["work_hours"] != 0.0 or r["ot_hours"] != 0.0 or r["check_out"] is not None or not r["remarks"]:
                     needs_update = True
 
+                was_already_mp = (r["status"] == "MP")
                 if needs_update:
                     mp_remark = "Auto Marked – OUT Punch Not Recorded Within 12 Hours."
                     if has_mp_col:
@@ -888,30 +889,31 @@ def check_and_sync_missed_punches(db=None):
                         """, (mp_remark, r["id"]))
                     updated = True
 
-                # Send automatic notification to HR if not already notified
-                notif_tag = f"MISSED_PUNCH_ATT_{r['id']}"
-                existing_notif = db.execute(
-                    "SELECT id FROM notifications WHERE target_role='hr' AND (message LIKE ? OR message LIKE ?)",
-                    (f"%{notif_tag}%", f"%{r['emp_code']}%punched IN%{r['date']}%")
-                ).fetchone()
+                    # Send automatic notification to HR only when newly transitioning to MP (never re-create cleared alerts)
+                    if not was_already_mp:
+                        notif_tag = f"MISSED_PUNCH_ATT_{r['id']}"
+                        existing_notif = db.execute(
+                            "SELECT id FROM notifications WHERE target_role='hr' AND (message LIKE ? OR message LIKE ?)",
+                            (f"%{notif_tag}%", f"%{r['emp_code']}%punched IN%{r['date']}%")
+                        ).fetchone()
 
-                if not existing_notif:
-                    cin_time_str = cin_dt.strftime("%I:%M %p")
-                    notif_title = f"⚠️ Missed Punch Alert: {r['emp_name']} ({r['emp_code']})"
-                    notif_msg = (
-                        f"Employee {r['emp_name']} ({r['emp_code']} · {r['department'] or 'Staff'}) "
-                        f"punched IN at {cin_time_str} on {r['date']} but did not punch OUT within 12 hours. "
-                        f"Auto Marked – OUT Punch Not Recorded Within 12 Hours. Pending HR review. [{notif_tag}]"
-                    )
-                    create_notification(
-                        title=notif_title,
-                        message=notif_msg,
-                        kind="missed_punch",
-                        target_role="hr",
-                        link_url="/hr/missed-punches",
-                        db=db
-                    )
-                    updated = True
+                        if not existing_notif:
+                            cin_time_str = cin_dt.strftime("%I:%M %p")
+                            notif_title = f"⚠️ Missed Punch Alert: {r['emp_name']} ({r['emp_code']})"
+                            notif_msg = (
+                                f"Employee {r['emp_name']} ({r['emp_code']} · {r['department'] or 'Staff'}) "
+                                f"punched IN at {cin_time_str} on {r['date']} but did not punch OUT within 12 hours. "
+                                f"Auto Marked – OUT Punch Not Recorded Within 12 Hours. Pending HR review. [{notif_tag}]"
+                            )
+                            create_notification(
+                                title=notif_title,
+                                message=notif_msg,
+                                kind="missed_punch",
+                                target_role="hr",
+                                link_url="/hr/missed-punches",
+                                db=db
+                            )
+                            updated = True
 
         if updated:
             try:
