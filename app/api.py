@@ -1238,8 +1238,13 @@ def save_theme():
 
 @bp.get("/health")
 def api_health():
-    """Public health check endpoint for Render/Cloud monitoring."""
-    return jsonify(ok=True, status="healthy", web_version="2.0.0", app_version="3.0.0")
+    """Public health check endpoint verifying both app and Turso DB connectivity."""
+    try:
+        get_db().execute("SELECT 1").fetchone()
+        return jsonify(ok=True, status="healthy", db="connected", web_version="2.0.0", app_version="3.0.0")
+    except Exception as e:
+        current_app.logger.error("Health check DB error: %s", e)
+        return jsonify(ok=False, status="degraded", db="error", web_version="2.0.0", app_version="3.0.0"), 503
 
 
 @bp.post("/face/verify-pair")

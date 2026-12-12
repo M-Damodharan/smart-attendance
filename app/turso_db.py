@@ -35,7 +35,12 @@ def _get_session() -> requests.Session:
         adapter = HTTPAdapter(
             pool_connections=20,
             pool_maxsize=100,
-            max_retries=Retry(total=2, backoff_factor=0.2, status_forcelist=[502, 503, 504])
+            max_retries=Retry(
+                total=2,
+                backoff_factor=0.2,
+                status_forcelist=[502, 503, 504],
+                allowed_methods=frozenset(["GET", "POST"])
+            )
         )
         s.mount("https://", adapter)
         s.mount("http://", adapter)
@@ -164,10 +169,12 @@ class TursoConnection:
         data = None
         for attempt in range(3):
             try:
-                resp = session.post(self.url, data=json.dumps(payload), headers=self.headers, timeout=10)
+                resp = session.post(self.url, data=json.dumps(payload), headers=self.headers, timeout=(4, 8))
+                if resp.status_code >= 500:
+                    raise requests.exceptions.ConnectionError(f"Turso HTTP {resp.status_code}")
                 data = resp.json()
                 break
-            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, ConnectionResetError) as e:
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, ConnectionResetError, ValueError) as e:
                 global _SESSION_POOL
                 _SESSION_POOL = None
                 session = _get_session()

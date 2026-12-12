@@ -16,7 +16,18 @@ function startClock(el) {
 async function postJSON(url, data) {
   const tok = csrf();
   const bodyObj = Object.assign({}, data || {}, { csrf_token: tok });
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': tok }, body: JSON.stringify(bodyObj) });
+  const opts = { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': tok }, body: JSON.stringify(bodyObj) };
+  let r;
+  try {
+    r = await fetch(url, opts);
+    if (r.status === 502 || r.status === 503 || r.status === 504) {
+      await new Promise(res => setTimeout(res, 450));
+      r = await fetch(url, opts);
+    }
+  } catch (netErr) {
+    await new Promise(res => setTimeout(res, 450));
+    r = await fetch(url, opts);
+  }
   if (typeof window.__sbgClearPrefetch === 'function') window.__sbgClearPrefetch();
   let j = {}; try { j = await r.json(); } catch (e) {}
   return j;
