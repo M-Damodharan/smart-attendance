@@ -336,11 +336,20 @@ def webauthn_register_verify():
 @bp.post("/webauthn/punch/challenge")
 @employee_required
 def webauthn_punch_challenge():
+    db = get_db()
     rp_id, origin = get_rp_info(request)
-    ok, err_msg, options = generate_authentication_challenge(get_db(), g.user, rp_id)
+    ok, err_msg, options = generate_authentication_challenge(db, g.user, rp_id)
     if not ok:
         return _err(err_msg, 400)
     session["webauthn_punch_challenge"] = options["challenge"]
+    try:
+        db.execute(
+            "INSERT OR REPLACE INTO challenges (token, emp_id, prompts, created_at, used) VALUES (?, ?, 'webauthn', ?, 0)",
+            (options["challenge"], g.user["id"], time.time())
+        )
+        db.commit()
+    except Exception:
+        pass
     return jsonify(ok=True, options=options)
 
 
@@ -560,7 +569,16 @@ def punch():
         dev_id = webauthn_assertion.get("id") or webauthn_assertion.get("device_id")
         ch = webauthn_assertion.get("challenge")
         stored_ch = session.get("android_biometric_ch")
-        if not stored_ch or stored_ch != ch:
+        ch_ok = bool(stored_ch and stored_ch == ch)
+        if not ch_ok and ch:
+            row_ch = db.execute(
+                "SELECT token FROM challenges WHERE token=? AND emp_id=? AND prompts='android_bio' AND used=0 AND created_at > ?",
+                (ch, user["id"], time.time() - 300)
+            ).fetchone()
+            if row_ch:
+                ch_ok = True
+                db.execute("UPDATE challenges SET used=1 WHERE token=?", (ch,))
+        if not ch_ok:
             return _err("Biometric session expired. Please tap to verify again.", 400)
 
         cred_row = db.execute(
@@ -588,11 +606,22 @@ def punch():
         # Hardware Biometric Face ID Verification via WebAuthn / Passkeys
         stored_ch = session.get("webauthn_punch_challenge")
         if not stored_ch:
+            row_ch = db.execute(
+                "SELECT token FROM challenges WHERE emp_id=? AND prompts='webauthn' AND used=0 AND created_at > ? ORDER BY created_at DESC LIMIT 1",
+                (user["id"], time.time() - 300)
+            ).fetchone()
+            if row_ch:
+                stored_ch = row_ch["token"]
+        if not stored_ch:
             return _err("Biometric session expired. Please tap to verify again.", 400)
         rp_id, origin = get_rp_info(request)
         ok, msg, cred_info = verify_authentication_response(db, user, webauthn_assertion, stored_ch, rp_id)
         if not ok:
             return _err(msg, 403)
+        try:
+            db.execute("UPDATE challenges SET used=1 WHERE token=?", (stored_ch,))
+        except Exception:
+            pass
         session.pop("webauthn_punch_challenge", None)
         auth_method = "webauthn_face_id"
         face_verified = 1
@@ -841,6 +870,15 @@ def punch():
 def android_biometric_challenge():
     ch = secrets.token_hex(32)
     session["android_biometric_ch"] = ch
+    try:
+        db = get_db()
+        db.execute(
+            "INSERT OR REPLACE INTO challenges (token, emp_id, prompts, created_at, used) VALUES (?, ?, 'android_bio', ?, 0)",
+            (ch, g.user["id"], time.time())
+        )
+        db.commit()
+    except Exception:
+        pass
     return jsonify({"ok": True, "challenge": ch, "emp_code": g.user["emp_code"]})
 
 
@@ -854,7 +892,16 @@ def android_biometric_register_device():
     ch = d.get("challenge")
 
     stored_ch = session.get("android_biometric_ch")
-    if not stored_ch or stored_ch != ch:
+    ch_ok = bool(stored_ch and stored_ch == ch)
+    if not ch_ok and ch:
+        row_ch = db.execute(
+            "SELECT token FROM challenges WHERE token=? AND emp_id=? AND prompts='android_bio' AND used=0 AND created_at > ?",
+            (ch, g.user["id"], time.time() - 300)
+        ).fetchone()
+        if row_ch:
+            ch_ok = True
+            db.execute("UPDATE challenges SET used=1 WHERE token=?", (ch,))
+    if not ch_ok:
         return jsonify({"ok": False, "error": "Biometric session expired. Please retry."}), 400
 
     if not device_id:

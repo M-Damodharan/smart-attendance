@@ -188,7 +188,7 @@ window.WebAuthnHelper = (() => {
         }
       }
 
-      const chRes = await fetch('/api/android-biometric/challenge');
+      const chRes = await fetch('/api/android-biometric/challenge', { cache: 'no-store', credentials: 'same-origin' });
       const chData = await chRes.json();
       if (!chData.ok) {
         throw new Error(chData.error || 'Could not start biometric setup');
@@ -308,7 +308,7 @@ window.WebAuthnHelper = (() => {
         }
       }
 
-      const chRes = await fetch('/api/android-biometric/challenge');
+      const chRes = await fetch('/api/android-biometric/challenge', { cache: 'no-store', credentials: 'same-origin' });
       const chData = await chRes.json();
       if (!chData.ok) {
         throw new Error(chData.error || 'Could not initiate biometric punch challenge');

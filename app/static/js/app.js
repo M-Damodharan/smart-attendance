@@ -880,11 +880,11 @@ document.addEventListener('click', function(e) {
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
     fetchNotifications(false);
-    setInterval(() => fetchNotifications(false), 12000);
+    setInterval(() => { if (!document.hidden) fetchNotifications(false); }, 45000);
   });
 } else {
   fetchNotifications(false);
-  setInterval(() => fetchNotifications(false), 12000);
+  setInterval(() => { if (!document.hidden) fetchNotifications(false); }, 45000);
 }
 
 // ==========================================================================

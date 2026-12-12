@@ -283,6 +283,22 @@ def _resolve_image_path(filename: str):
     return None
 
 
+_PHOTO_VEC_CACHE = {}
+
+
+def _get_fast_photo_vec(path_str):
+    """Extracts and caches 1 primary face embedding per stored photo path for fast buddy-punch defense."""
+    cached = _PHOTO_VEC_CACHE.get(path_str)
+    if cached is not None:
+        return cached
+    from .face_engine import extract_face_embedding
+    vec = [extract_face_embedding(path_str, skip_checks=True)]
+    if len(_PHOTO_VEC_CACHE) > 400:
+        _PHOTO_VEC_CACHE.clear()
+    _PHOTO_VEC_CACHE[path_str] = vec
+    return vec
+
+
 def check_cross_punch_buddy_face_realtime(db, live_img, emp_id: int, date_str: str = None, device_credential_id: str = None, device_only: bool = False) -> dict:
     """Real-Time Cross-Punch Buddy Face & Biometric Defense:
     Executed before ANY attendance punch (both WebAuthn and camera-based).
@@ -351,49 +367,7 @@ def check_cross_punch_buddy_face_realtime(db, live_img, emp_id: int, date_str: s
     val = float(thresh_row["value"]) if thresh_row and thresh_row["value"] else 0.60
     threshold = min(val, 0.60)
 
-    # 4. Check against ALL punch photos stored across the database for ANY OTHER employee
-    # Scans up to 400 attendance images across all 4 departments / categories for other IDs
-    att_rows = db.execute(
-        "SELECT a.id, a.emp_id, a.date, a.in_selfie, a.out_selfie, a.check_in, a.device_credential_id, "
-        "e.emp_code, e.name, e.department, e.face_image, c.name as category_name "
-        "FROM attendance a "
-        "JOIN employees e ON e.id=a.emp_id "
-        "LEFT JOIN employee_categories c ON c.id=e.category_id "
-        "WHERE a.emp_id != ? AND (a.in_selfie IS NOT NULL OR a.out_selfie IS NOT NULL) "
-        "ORDER BY a.id DESC LIMIT 400",
-        (emp_id,)
-    ).fetchall()
-
-    for r in att_rows:
-        for s_file in (r["in_selfie"], r["out_selfie"]):
-            if not s_file:
-                continue
-            s_path = _resolve_image_path(s_file)
-            if not s_path:
-                continue
-            try:
-                other_candidates = get_candidate_live_embeddings(s_path)
-                sim = compute_multi_angle_similarity(live_candidates, other_candidates)
-                if sim >= threshold:
-                    is_today = (r["date"] == date_str)
-                    v_type = "TODAY_PUNCH_DUPLICATE" if is_today else "STORED_PUNCH_DUPLICATE"
-                    date_label = "today" if is_today else f"on {r['date']}"
-                    dept_str = r["department"] or r["category_name"] or "General"
-                    return {
-                        "violation": True,
-                        "type": v_type,
-                        "similarity": sim,
-                        "other_emp": dict(r),
-                        "other_selfie": s_file,
-                        "message": (
-                            f"AI Buddy Punch Blocked [4-Department 400-Image Defense]: Live face matches employee {r['name']} ({r['emp_code']} · {dept_str}) "
-                            f"attendance photo from {date_label} (Similarity: {sim*100:.1f}%)."
-                        )
-                    }
-            except Exception:
-                pass
-
-    # 5. Check against all OTHER registered employee templates & profile images across all 4 departments
+    # 4. Fast check against registered employee face_templates first (pure in-memory vector math, ~0ms)
     reg_rows = db.execute(
         "SELECT e.id, e.emp_code, e.name, e.department, e.face_template, e.face_image, c.name as category_name "
         "FROM employees e "
@@ -404,18 +378,15 @@ def check_cross_punch_buddy_face_realtime(db, live_img, emp_id: int, date_str: s
 
     for r in reg_rows:
         sim = 0.0
-        # Check template angles if available
         if r["face_template"]:
             stored_angles = parse_template_angles(r["face_template"])
             if stored_angles:
                 sim = max(sim, compute_multi_angle_similarity(live_candidates, stored_angles))
-        # Also check registered face_image file
-        if r["face_image"]:
+        elif r["face_image"]:
             reg_img_path = _resolve_image_path(r["face_image"])
             if reg_img_path:
                 try:
-                    reg_candidates = get_candidate_live_embeddings(reg_img_path)
-                    sim = max(sim, compute_multi_angle_similarity(live_candidates, reg_candidates))
+                    sim = max(sim, compute_multi_angle_similarity(live_candidates, _get_fast_photo_vec(reg_img_path)))
                 except Exception:
                     pass
 
@@ -428,10 +399,51 @@ def check_cross_punch_buddy_face_realtime(db, live_img, emp_id: int, date_str: s
                 "other_emp": dict(r),
                 "other_selfie": r["face_image"],
                 "message": (
-                    f"AI Biometric Policy Violation [4-Department 400-Image Defense]: Live face matches registered face of employee {r['name']} ({r['emp_code']} · {dept_str}) "
+                    f"AI Biometric Policy Violation: Live face matches registered face of employee {r['name']} ({r['emp_code']} · {dept_str}) "
                     f"(Similarity: {sim*100:.1f}%)."
                 )
             }
+
+    # 5. Check against recent attendance punch photos stored for OTHER employees (cached single-vector lookup, up to 30 recent)
+    att_rows = db.execute(
+        "SELECT a.id, a.emp_id, a.date, a.in_selfie, a.out_selfie, a.check_in, a.device_credential_id, "
+        "e.emp_code, e.name, e.department, e.face_image, c.name as category_name "
+        "FROM attendance a "
+        "JOIN employees e ON e.id=a.emp_id "
+        "LEFT JOIN employee_categories c ON c.id=e.category_id "
+        "WHERE a.emp_id != ? AND (a.in_selfie IS NOT NULL OR a.out_selfie IS NOT NULL) "
+        "ORDER BY (a.date = ?) DESC, a.id DESC LIMIT 30",
+        (emp_id, date_str)
+    ).fetchall()
+
+    for r in att_rows:
+        for s_file in (r["in_selfie"], r["out_selfie"]):
+            if not s_file:
+                continue
+            s_path = _resolve_image_path(s_file)
+            if not s_path:
+                continue
+            try:
+                other_vec = _get_fast_photo_vec(s_path)
+                sim = compute_multi_angle_similarity(live_candidates, other_vec)
+                if sim >= threshold:
+                    is_today = (r["date"] == date_str)
+                    v_type = "TODAY_PUNCH_DUPLICATE" if is_today else "STORED_PUNCH_DUPLICATE"
+                    date_label = "today" if is_today else f"on {r['date']}"
+                    dept_str = r["department"] or r["category_name"] or "General"
+                    return {
+                        "violation": True,
+                        "type": v_type,
+                        "similarity": sim,
+                        "other_emp": dict(r),
+                        "other_selfie": s_file,
+                        "message": (
+                            f"AI Buddy Punch Blocked: Live face matches employee {r['name']} ({r['emp_code']} · {dept_str}) "
+                            f"attendance photo from {date_label} (Similarity: {sim*100:.1f}%)."
+                        )
+                    }
+            except Exception:
+                pass
 
     return {"violation": False}
 
