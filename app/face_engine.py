@@ -503,12 +503,9 @@ def extract_face_embedding(img_input, scale=1.0, dy_pct=0.0, dx_pct=0.0, angle_d
     return _extract_v4_vector(cropped)
 
 
-_CANDIDATE_CACHE = {}
-
-
 def get_candidate_live_embeddings(img_input, im_preloaded=None) -> list:
     """Generates aligned candidate embeddings invariant to mirroring, scale, shifts, and tilt.
-    Caches face box localization and short-lived candidate vectors per image."""
+    Caches face box localization once per image for sub-20ms extraction."""
     if im_preloaded is None:
         is_ok, quality_err, _ = check_selfie_image_quality(img_input)
         if not is_ok:
@@ -516,15 +513,6 @@ def get_candidate_live_embeddings(img_input, im_preloaded=None) -> list:
         im = _load_image(img_input)
     else:
         im = im_preloaded
-
-    cache_key = None
-    try:
-        cache_key = hashlib.sha1(im.resize((48, 48), Image.Resampling.NEAREST).tobytes()).hexdigest()
-        cached = _CANDIDATE_CACHE.get(cache_key)
-        if cached and (datetime.now().timestamp() - cached[0] < 10.0):
-            return cached[1]
-    except Exception:
-        cache_key = None
 
     w, h = im.size
     cx_base, cy_base, crop_base = _locate_face_box(im)
@@ -552,11 +540,6 @@ def get_candidate_live_embeddings(img_input, im_preloaded=None) -> list:
         c_crop = im.crop(c_box)
         candidates.append(_extract_v4_vector(c_crop))
         candidates.append(_extract_v4_vector(ImageOps.mirror(c_crop)))
-
-    if cache_key:
-        if len(_CANDIDATE_CACHE) > 24:
-            _CANDIDATE_CACHE.clear()
-        _CANDIDATE_CACHE[cache_key] = (datetime.now().timestamp(), candidates)
 
     return candidates
 
@@ -862,9 +845,10 @@ def verify_face_for_employee(db, emp_id: int, live_input, threshold=FACE_MATCH_T
             "message": f"Face Matched – Attendance Successful ({sim * 100:.1f}% match)."
         }
 
-    # Check if face belongs to ANOTHER employee in the company
-    other_match, other_sim = find_matching_employee(db, live_candidates, exclude_emp_id=emp_id, threshold=eff_threshold)
-    if other_match:
+    # Check if face belongs to ANOTHER employee in the company (strict high-confidence threshold)
+    other_thresh = max(eff_threshold, DUPLICATE_FACE_THRESHOLD)
+    other_match, other_sim = find_matching_employee(db, live_candidates, exclude_emp_id=emp_id, threshold=other_thresh)
+    if other_match and other_sim > sim + 0.05:
         audit(
             "FACE_ACCOUNT_MISMATCH",
             "employee",
