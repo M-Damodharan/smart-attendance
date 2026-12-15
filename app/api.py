@@ -1244,6 +1244,56 @@ def save_theme():
     )
 
 
+@bp.get("/preferences/language")
+def get_language_preference():
+    from .i18n import SUPPORTED_LANGUAGES, get_current_lang
+    return jsonify(ok=True, language=get_current_lang(), supported=SUPPORTED_LANGUAGES)
+
+
+@bp.post("/preferences/language")
+def set_language_preference():
+    from .i18n import SUPPORTED_LANG_MAP, normalize_lang, t
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    lang = normalize_lang(data.get("language") or data.get("lang"))
+    if not lang:
+        return jsonify(ok=False, error="Unsupported language code."), 400
+
+    session["lang"] = lang
+    g.current_lang = lang
+    if g.user:
+        db = get_db()
+        db.execute(
+            """
+            INSERT INTO user_preferences (user_id, language, updated_at)
+            VALUES (?, ?, datetime('now', '+5 hours', '+30 minutes'))
+            ON CONFLICT(user_id) DO UPDATE SET
+                language=excluded.language,
+                updated_at=datetime('now', '+5 hours', '+30 minutes')
+            """,
+            (g.user["id"], lang),
+        )
+        db.commit()
+        g.user["language"] = lang
+        from .auth import clear_user_cache
+        clear_user_cache(g.user["id"])
+
+    return jsonify(
+        ok=True,
+        language=lang,
+        language_info=SUPPORTED_LANG_MAP.get(lang),
+        message=t("msg_language_changed", lang=lang),
+    )
+
+
+@bp.get("/i18n/<lang_code>.json")
+def get_i18n_bundle(lang_code):
+    from .i18n import SUPPORTED_LANG_CODES, get_translations, normalize_lang
+    norm = normalize_lang(lang_code)
+    if not norm or norm not in SUPPORTED_LANG_CODES:
+        return jsonify(ok=False, error="Language not found"), 404
+    return jsonify(ok=True, language=norm, translations=get_translations(norm))
+
+
 @bp.get("/health")
 def api_health():
     """Public health check endpoint for Render/Cloud monitoring."""

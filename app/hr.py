@@ -166,6 +166,7 @@ def dashboard():
         JOIN employees e1 ON e1.id=a.emp_id
         LEFT JOIN employees e2 ON e2.id=a.target_emp_id
         WHERE a.status='BLOCKED'
+          AND (a.similarity IS NULL OR a.similarity >= 0.99)
         ORDER BY a.id DESC LIMIT 5
     """).fetchall()
 

@@ -293,7 +293,7 @@
 
 <section class="card">
   <h3>Holidays</h3>
-  <ul class="rows">{% for h in holidays %}<li><span>{{ h['date']|dmy }}</span><span>{{ h['name'] }}</span>
+  <ul class="rows cols3">{% for h in holidays %}<li><span>{{ h['date']|dmy }}</span><span>{{ h['name'] }}</span>
     <span class="r"><form method="post" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="holiday_delete"><input type="hidden" name="date" value="{{ h['date'] }}"><button class="link danger">Remove</button></form></span></li>{% endfor %}</ul>
   <form method="post" class="row-form add"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="holiday"><input type="date" name="date" required><input name="name" placeholder="Holiday name" required><button class="btn sm primary">Add</button></form>
 </section>

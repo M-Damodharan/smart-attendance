@@ -110,12 +110,12 @@
   </div>
   <div class="dashboard-metrics-grid">
     <div class="metric-card">
-      <span class="metric-lbl">Punch In</span>
+      <span class="metric-lbl">{{ t('emp_punch_in') }}</span>
       <span class="metric-val highlight-val">{{ rec['check_in']|hm }}</span>
       <span class="metric-sub">Recorded time</span>
     </div>
     <div class="metric-card">
-      <span class="metric-lbl">Punch Out</span>
+      <span class="metric-lbl">{{ t('emp_punch_out') }}</span>
       <span class="metric-val highlight-val">{{ rec['check_out']|hm }}</span>
       <span class="metric-sub">Recorded time</span>
     </div>
@@ -145,20 +145,20 @@
       <span class="muted small">Monthly Register</span>
     </div>
     <div class="stats">
-      <div><b>{{ summary['P'] + summary['OT'] }}</b><span>Present</span></div>
-      <div><b>{{ summary['HD'] }}</b><span>Half day</span></div>
-      <div><b>{{ summary['A'] }}</b><span>Absent</span></div>
-      <div><b>{{ summary['OT'] }}</b><span>OT days</span></div>
-      <div><b>{{ summary['L'] }}</b><span>Leave</span></div>
-      <div><b>{{ summary['late'] }}</b><span>Late</span></div>
+      <div><b>{{ summary['P'] + summary['OT'] }}</b><span>{{ t('status_present') }}</span></div>
+      <div><b>{{ summary['HD'] }}</b><span>{{ t('status_half_day') }}</span></div>
+      <div><b>{{ summary['A'] }}</b><span>{{ t('status_absent') }}</span></div>
+      <div><b>{{ summary['OT'] }}</b><span>{{ t('status_ot') }}</span></div>
+      <div><b>{{ summary['L'] }}</b><span>{{ t('status_leave') }}</span></div>
+      <div><b>{{ summary['late'] }}</b><span>{{ t('status_late') }}</span></div>
     </div>
     <p class="muted small" style="margin-top: 12px; margin-bottom: 0;">Worked <b>{{ summary['hours'] }} h</b> this month · OT <b>{{ summary['ot_hours'] }} h</b>{% if pend %} · <a href="{{ url_for('emp.leave') }}" style="color:var(--brand-accent); font-weight:600;">{{ pend }} request(s) pending</a>{% endif %}</p>
   </section>
 
   <section class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
-      <h3 style="margin:0;">Last 7 days</h3>
-      <a href="{{ url_for('emp.history') }}" class="muted small" style="color:var(--brand-accent); font-weight:600;">Full History &rarr;</a>
+      <h3 style="margin:0;">{{ t('emp_last_7_days') }}</h3>
+      <a href="{{ url_for('emp.history') }}" class="muted small" style="color:var(--brand-accent); font-weight:600;">{{ t('emp_full_history') }} &rarr;</a>
     </div>
     <ul class="rows">
       {% for d, code, r in recent %}
@@ -172,10 +172,19 @@
     </ul>
   </section>
 </div>
+  <!-- Safety Training Videos Quick Access -->
+  <section class="card" style="padding:1.1rem 1.25rem;margin-bottom:1.25rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <h3 style="margin:0;font-size:1.05rem;">🦺 {{ t('safety_title') }}</h3>
+      <span class="muted small">{{ t('safety_subtitle') }}</span>
+    </div>
+    <a href="{{ url_for('safety.safety_videos_page') }}" class="btn sm primary">▶ {{ t('safety_watch_now') }} &rarr;</a>
+  </section>
+
   <!-- Attendance Notes & Remarks (Requirement #9) -->
   <section class="card" style="padding: 1.25rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 0.75rem;">
-      <h3 style="margin:0; font-size:1.05rem;">💬 Attendance Remarks &amp; Notes</h3>
+      <h3 style="margin:0; font-size:1.05rem;">💬 {{ t('emp_remarks_title') }}</h3>
       <span class="muted small">Today's Log #{{ rec['id'] if rec else 'New' }}</span>
     </div>
     <p class="muted small" style="margin-top:0; margin-bottom:1rem;">Add notes regarding late arrival, early departure, shift handover, or field duty notes for HR review.</p>

@@ -139,24 +139,27 @@ def load_user():
             u_dict["permissions"] = perms
             u_dict["has_custom_permissions"] = is_custom
 
-            # Load user theme preferences
+            # Load user theme & language preferences
             try:
                 pref = get_db().execute(
-                    "SELECT theme_name, theme_mode, custom_colors FROM user_preferences WHERE user_id=?",
+                    "SELECT theme_name, theme_mode, custom_colors, language FROM user_preferences WHERE user_id=?",
                     (u_dict["id"],)
                 ).fetchone()
                 if pref:
                     u_dict["theme_name"] = pref["theme_name"]
                     u_dict["theme_mode"] = pref["theme_mode"]
                     u_dict["custom_colors"] = pref["custom_colors"]
+                    u_dict["language"] = pref["language"]
                 else:
                     u_dict["theme_name"] = "default_blue"
                     u_dict["theme_mode"] = "system"
                     u_dict["custom_colors"] = None
+                    u_dict["language"] = None
             except Exception:
                 u_dict["theme_name"] = "default_blue"
                 u_dict["theme_mode"] = "system"
                 u_dict["custom_colors"] = None
+                u_dict["language"] = None
 
             set_cached_user(uid, u_dict)
             sv = session.get("sv")
@@ -399,7 +402,7 @@ def login(login_type=None):
             session.permanent = True
             now_ts = int(time.time())
             session["uid"], session["name"], session["role"] = u["id"], u["name"], u["role"]
-            session["sv"] = int(u_dict.get("session_version", 1))
+            session["sv"] = int(u_dict.get("session_version") or 1)
             session["login_at"] = now_ts
             session["last_seen"] = now_ts
             session["login_type"] = login_type_post
@@ -407,6 +410,34 @@ def login(login_type=None):
             session["csrf"] = secrets.token_hex(16)
             if not u_dict.get("category_name"):
                 u_dict["category_name"] = "Staff" if u_dict.get("role") == "hr" else "Employees"
+
+            # Multi-language: auto-detect device language on first login, otherwise use saved preference
+            try:
+                from .i18n import detect_device_language, normalize_lang
+                pref_row = db.execute("SELECT language FROM user_preferences WHERE user_id=?", (u["id"],)).fetchone()
+                saved_lang = normalize_lang(pref_row["language"]) if pref_row and pref_row["language"] else None
+                if not saved_lang:
+                    device_lang = detect_device_language(
+                        explicit_tag=request.form.get("device_lang"),
+                        accept_header=request.headers.get("Accept-Language"),
+                    )
+                    db.execute(
+                        """
+                        INSERT INTO user_preferences (user_id, language, updated_at)
+                        VALUES (?, ?, datetime('now', '+5 hours', '+30 minutes'))
+                        ON CONFLICT(user_id) DO UPDATE SET
+                            language=COALESCE(user_preferences.language, excluded.language),
+                            updated_at=datetime('now', '+5 hours', '+30 minutes')
+                        """,
+                        (u["id"], device_lang),
+                    )
+                    db.commit()
+                    saved_lang = device_lang
+                session["lang"] = saved_lang
+                u_dict["language"] = saved_lang
+            except Exception:
+                session["lang"] = "en"
+
             set_cached_user(u["id"], u_dict)
             audit("LOGIN", "employee", u["id"], actor=u, details=f"login_type={login_type_post} ip={ip} ua={ua}")
             if current_app.config.get("TESTING"):
@@ -509,7 +540,7 @@ def change_password():
             flash("Choose a password different from the current one.", "err")
         else:
             db = get_db()
-            new_sv = int(g.user.get("session_version", 1)) + 1
+            new_sv = int(g.user.get("session_version") or 1) + 1
             db.execute("UPDATE employees SET password_hash=?, must_change_pw=0, session_version=? WHERE id=?",
                        (generate_password_hash(new), new_sv, g.user["id"]))
             session["sv"] = new_sv

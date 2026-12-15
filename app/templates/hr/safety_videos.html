@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}{{ t('safety_admin_title') }} · SBG{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+
+{% block content %}
+<div class="ph" style="margin-bottom:1.25rem;">
+  <div>
+    <h2 style="margin:0;">🦺 {{ t('safety_admin_title') }}</h2>
+    <div class="muted small" style="margin-top:4px;">{{ t('safety_admin_subtitle') }}</div>
+  </div>
+  <a href="{{ url_for('safety.safety_videos_page') }}" class="btn sm">▶ {{ t('safety_title') }}</a>
+</div>
+
+<!-- Add / Edit Safety Video Form -->
+<section class="card" style="margin-bottom:1.5rem;">
+  <h3 id="sv-form-heading" style="margin-top:0;">➕ {{ t('safety_add_video') }}</h3>
+  <form method="post" action="{{ url_for('safety.hr_safety_video_save') }}" class="stack" id="sv-admin-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id" id="sv-id" value="">
+
+    <div class="two">
+      <label>{{ t('safety_video_title') }}
+        <input name="title" id="sv-title" required maxlength="180" placeholder="e.g. 5S Workplace Safety">
+      </label>
+      <label>{{ t('safety_video_category') }}
+        <select name="category" id="sv-category" required>
+          {% for cat in categories %}
+          <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div class="two">
+      <label>{{ t('safety_video_language') }}
+        <select name="language" id="sv-language" required>
+          {% for lang in SUPPORTED_LANGUAGES %}
+          <option value="{{ lang['code'] }}">{{ lang['flag'] }} {{ lang['native_name'] }} ({{ lang['name'] }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>{{ t('safety_video_source') }}
+        <select name="video_source" id="sv-source" onchange="toggleDownloadOption()">
+          <option value="youtube">{{ t('safety_source_youtube') }}</option>
+          <option value="hosted">{{ t('safety_source_hosted') }}</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="two">
+      <label>{{ t('safety_video_url') }}
+        <input name="video_url" id="sv-url" required placeholder="https://www.youtube.com/watch?v=... or /static/videos/...">
+      </label>
+      <label>{{ t('safety_subtitle_url') }}
+        <input name="subtitle_url" id="sv-sub-url" placeholder="/static/videos/subtitles.vtt">
+      </label>
+    </div>
+
+    <div class="two">
+      <label>{{ t('safety_subtitle_langs') }}
+        <input name="subtitle_languages" id="sv-sub-langs" value="en" placeholder="en,ta,hi">
+      </label>
+      <label>{{ t('safety_duration') }}
+        <input type="number" name="duration_minutes" id="sv-duration" value="5" min="1" max="240">
+      </label>
+    </div>
+
+    <label>{{ t('safety_video_desc') }}
+      <textarea name="description" id="sv-desc" rows="2" maxlength="500" placeholder="Brief summary of safety topics covered..."></textarea>
+    </label>
+
+    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
+      <label class="check"><input type="checkbox" name="is_mandatory" id="sv-mandatory" checked> {{ t('safety_mandatory') }}</label>
+      <label class="check"><input type="checkbox" name="active" id="sv-active" value="1" checked> Active</label>
+      <label class="check" id="sv-dl-wrap">
+        <input type="checkbox" name="download_allowed" id="sv-download"> {{ t('safety_allow_download') }}
+      </label>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn primary">{{ t('btn_save') }}</button>
+      <button type="button" class="btn" onclick="resetSafetyForm()">{{ t('btn_cancel') }}</button>
+    </div>
+  </form>
+</section>
+
+<!-- Managed Safety Videos List -->
+<section class="card" style="margin-bottom:1.5rem;">
+  <h3 style="margin-top:0;">🎬 {{ t('safety_library') }} ({{ videos|length }})</h3>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ t('safety_video_title') }}</th>
+          <th>{{ t('safety_video_category') }}</th>
+          <th>{{ t('safety_video_language') }}</th>
+          <th>{{ t('safety_source_col') }}</th>
+          <th>{{ t('safety_completed') }}</th>
+          <th>{{ t('safety_status_col') }}</th>
+          <th class="r">{{ t('safety_actions_col') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in videos %}
+        <tr class="{{ 'inactive' if not v['active'] }}">
+          <td>
+            <b>{{ v['title'] }}</b>
+            <div class="muted small">{{ v['duration_minutes'] }} {{ t('safety_min') }}{% if v['is_mandatory'] %} · {{ t('safety_mandatory') }}{% endif %}</div>
+          </td>
+          <td>{{ v['category_label'] }}</td>
+          <td class="nowrap">{{ v['language_flag'] }} {{ v['language_native'] }}</td>
+          <td class="nowrap">
+            {% if v['video_source'] == 'hosted' %}
+              <span class="badge b-approved">{{ t('safety_hosted_badge') }}</span>
+              {% if v['can_download'] %}<span class="tag">{{ t('safety_offline_ok') }}</span>{% endif %}
+            {% else %}
+              <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);">YouTube</span>
+            {% endif %}
+          </td>
+          <td class="nowrap"><b>{{ v['completion_count'] }}</b> / {{ total_active_emps }}</td>
+          <td><span class="badge {{ 'b-approved' if v['active'] else 'b-cancelled' }}">{{ t('safety_active') if v['active'] else t('safety_hidden') }}</span></td>
+          <td class="r nowrap">
+            <button type="button" class="btn sm" onclick='editSafetyVideo({{ v|tojson }})'>{{ t('btn_edit') }}</button>
+            <form method="post" action="{{ url_for('safety.hr_safety_video_delete', vid=v['id']) }}" class="inline" onsubmit="return confirm('Remove this safety video?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn sm danger">{{ t('btn_delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Employee Completion Tracking -->
+<section class="card" style="margin-bottom:1.5rem;">
+  <h3 style="margin-top:0;">📊 {{ t('safety_completion_tracking') }}</h3>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ t('safety_emp_code') }}</th>
+          <th>{{ t('safety_emp_name') }}</th>
+          <th>{{ t('safety_emp_dept') }}</th>
+          <th>{{ t('safety_progress_col') }}</th>
+          <th>{{ t('safety_last_completed') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for emp in emp_tracking %}
+        <tr>
+          <td class="nowrap"><code>{{ emp['emp_code'] }}</code></td>
+          <td><b>{{ emp['name'] }}</b></td>
+          <td>{{ emp['department'] }}</td>
+          <td style="min-width:160px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="bar" style="flex:1;height:8px;"><i style="width:{{ emp['pct'] }}%;"></i></div>
+              <span class="small nowrap"><b>{{ emp['completed_count'] }}/{{ emp['mandatory_count'] }}</b> ({{ emp['pct'] }}%)</span>
+            </div>
+          </td>
+          <td class="muted small nowrap">{{ emp['last_completed'] }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted" style="text-align:center;">No active employees found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleDownloadOption() {
+  const src = document.getElementById('sv-source').value;
+  const dl = document.getElementById('sv-download');
+  const wrap = document.getElementById('sv-dl-wrap');
+  if (src === 'youtube') {
+    dl.checked = false;
+    dl.disabled = true;
+    wrap.style.opacity = '0.5';
+  } else {
+    dl.disabled = false;
+    wrap.style.opacity = '1';
+  }
+}
+
+function editSafetyVideo(v) {
+  document.getElementById('sv-form-heading').textContent = '✏️ ' + t('safety_edit_video');
+  document.getElementById('sv-id').value = v.id;
+  document.getElementById('sv-title').value = v.title || '';
+  document.getElementById('sv-category').value = v.category || '';
+  document.getElementById('sv-language').value = v.language || 'en';
+  document.getElementById('sv-source').value = v.video_source || 'youtube';
+  document.getElementById('sv-url').value = v.video_url || '';
+  document.getElementById('sv-sub-url').value = v.subtitle_url || '';
+  document.getElementById('sv-sub-langs').value = v.subtitle_languages || 'en';
+  document.getElementById('sv-duration').value = v.duration_minutes || 5;
+  document.getElementById('sv-desc').value = v.description || '';
+  document.getElementById('sv-mandatory').checked = !!v.is_mandatory;
+  document.getElementById('sv-active').checked = !!v.active;
+  document.getElementById('sv-download').checked = !!v.download_allowed;
+  toggleDownloadOption();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetSafetyForm() {
+  document.getElementById('sv-form-heading').textContent = '➕ ' + t('safety_add_video');
+  document.getElementById('sv-admin-form').reset();
+  document.getElementById('sv-id').value = '';
+  document.getElementById('sv-active').checked = true;
+  document.getElementById('sv-mandatory').checked = true;
+  toggleDownloadOption();
+}
+
+toggleDownloadOption();
+</script>
+{% endblock %}
