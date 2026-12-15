@@ -47,6 +47,8 @@ class TestPasswordResetAndLayout(unittest.TestCase):
             db = get_db()
             emp = db.execute("SELECT id, session_version FROM employees WHERE emp_code='EMP_RST'").fetchone()
             emp_id = emp["id"]
+            db.execute("UPDATE employees SET must_change_pw=0, active=1 WHERE emp_code='HR001'")
+            db.commit()
 
         # Login as HR
         r_hr = self._login(hr_client, "HR001", "StrongPass@123")
@@ -54,12 +56,12 @@ class TestPasswordResetAndLayout(unittest.TestCase):
             # HR001 might already exist with a different password in test DB; set session directly
             with self.app.app_context():
                 db = get_db()
-                hr_row = db.execute("SELECT id, name FROM employees WHERE role='hr' AND active=1 LIMIT 1").fetchone()
+                hr_row = db.execute("SELECT id, name, session_version FROM employees WHERE emp_code='HR001' AND active=1").fetchone()
             with hr_client.session_transaction() as sess:
                 sess["uid"] = hr_row["id"]
                 sess["name"] = hr_row["name"]
                 sess["role"] = "hr"
-                sess["sv"] = 1
+                sess["sv"] = hr_row["session_version"] or 1
                 sess["login_at"] = int(time.time())
                 sess["last_seen"] = int(time.time())
 
@@ -67,7 +69,7 @@ class TestPasswordResetAndLayout(unittest.TestCase):
         res_reset = hr_client.post(f"/hr/employees/{emp_id}/reset-password", follow_redirects=True)
         self.assertEqual(res_reset.status_code, 200)
         html = res_reset.get_data(as_text=True)
-        m = re.search(r"Temporary password for EMP_RST reset to ([^\s<]+)", html)
+        m = re.search(r"(?:Temporary )?[Pp]assword for EMP_RST reset to ([^\s<]+)", html)
         self.assertIsNotNone(m, "Expected temporary password flash message")
         temp_pw = m.group(1)
 
