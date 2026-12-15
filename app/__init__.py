@@ -58,8 +58,6 @@ def create_app(test_config=None):
             "current_lang": lang_code,
             "SUPPORTED_LANGUAGES": SUPPORTED_LANGUAGES,
             "SUPPORTED_LANG_MAP": SUPPORTED_LANG_MAP,
-            "i18n_dict": get_translations(lang_code),
-            "i18n_phrases": get_phrases(lang_code),
         }
 
     @app.template_filter("hm")
@@ -108,9 +106,9 @@ def create_app(test_config=None):
         try:
             css_path = os.path.join(app.static_folder, "css", "style.css")
             mtime = int(os.path.getmtime(css_path))
-            return dict(asset_v=f"20261212_{mtime}", web_version="2.0.0", app_version="3.0.0")
+            return dict(asset_v=f"20261215_{mtime}", web_version="3.0.0", app_version="3.1.0")
         except Exception:
-            return dict(asset_v="20261212_300", web_version="2.0.0", app_version="3.0.0")
+            return dict(asset_v="20261215_300", web_version="3.0.0", app_version="3.1.0")
 
     @app.route("/sw.js")
     def service_worker():
@@ -158,7 +156,9 @@ def create_app(test_config=None):
             "base-uri 'self'; "
             "form-action 'self';"
         )
-        if request.path.startswith("/api/") or request.path.startswith("/hr/"):
+        if request.path.startswith("/api/i18n-bundle/") and "v" in request.args:
+            resp.headers["Cache-Control"] = "public, max-age=86400"
+        elif request.path.startswith("/api/") or request.path.startswith("/hr/"):
             resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
             resp.headers["Pragma"] = "no-cache"
         elif (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" in request.args:

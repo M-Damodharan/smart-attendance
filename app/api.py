@@ -1361,15 +1361,30 @@ def get_i18n_bundle(lang_code):
     return jsonify(ok=True, language=norm, translations=get_translations(norm))
 
 
+@bp.get("/i18n-bundle/<lang_code>.js")
+def get_i18n_js_bundle(lang_code):
+    from flask import Response
+    from .i18n import SUPPORTED_LANG_CODES, get_phrases, get_translations, normalize_lang
+    norm = normalize_lang(lang_code)
+    if not norm or norm not in SUPPORTED_LANG_CODES:
+        norm = "en"
+    payload = (
+        f"window.SBG_LANG={json.dumps(norm)};"
+        f"window.SBG_I18N={json.dumps(get_translations(norm), ensure_ascii=False)};"
+        f"window.SBG_PHRASES={json.dumps(get_phrases(norm), ensure_ascii=False)};"
+    )
+    return Response(payload, mimetype="application/javascript; charset=utf-8")
+
+
 @bp.get("/health")
 def api_health():
     """Public health check endpoint verifying both app and Turso DB connectivity."""
     try:
         get_db().execute("SELECT 1").fetchone()
-        return jsonify(ok=True, status="healthy", db="connected", web_version="2.0.0", app_version="3.0.0")
+        return jsonify(ok=True, status="healthy", db="connected", web_version="3.0.0", app_version="3.1.0")
     except Exception as e:
         current_app.logger.error("Health check DB error: %s", e)
-        return jsonify(ok=False, status="degraded", db="error", web_version="2.0.0", app_version="3.0.0"), 503
+        return jsonify(ok=False, status="degraded", db="error", web_version="3.0.0", app_version="3.1.0"), 503
 
 
 @bp.post("/face/verify-pair")

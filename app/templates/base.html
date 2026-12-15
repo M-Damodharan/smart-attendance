@@ -9,8 +9,6 @@
   <title>{% block title %}{{ t('app_name') }}{% endblock %}</title>
   <script>
     window.SBG_LANG = {{ current_lang|tojson }};
-    window.SBG_I18N = {{ i18n_dict|tojson }};
-    window.SBG_PHRASES = {{ i18n_phrases|tojson }};
     window.t = function(k) { return (window.SBG_I18N && window.SBG_I18N[k]) || k; };
     window.changeAppLanguage = async function(lang) {
       try {
@@ -27,6 +25,7 @@
       } catch (e) { console.error('Language switch failed:', e); }
     };
   </script>
+  <script defer src="/api/i18n-bundle/{{ current_lang }}.js?v={{ asset_v }}"></script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="SBG Attendance">
@@ -639,8 +638,8 @@
 </footer>
 {% endif %}
 
-<script src="{{ url_for('static', filename='js/i18n.js') }}?v={{ asset_v }}"></script>
-<script src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}"></script>
+<script defer src="{{ url_for('static', filename='js/i18n.js') }}?v={{ asset_v }}"></script>
+<script defer src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
