@@ -237,3 +237,38 @@ class TestPasswordResetAndLayout(unittest.TestCase):
         dash_after = c.get("/hr/")
         self.assertNotIn(b"True duplicate 99.2%", dash_after.data)
 
+    def test_powerbi_analytics_consistency(self):
+        c = self.app.test_client()
+        with self.app.app_context():
+            db = get_db()
+            hr_row = db.execute("SELECT id, name, session_version FROM employees WHERE emp_code='HR001' AND active=1").fetchone()
+            emp = db.execute("SELECT id FROM employees WHERE emp_code='EMP_RST'").fetchone()
+            db.execute(
+                "INSERT OR REPLACE INTO attendance (emp_id, date, shift_id, check_in, status, late) "
+                "VALUES (?, '2026-12-15', 1, '2026-12-15 09:30:00', NULL, 1)",
+                (emp["id"],),
+            )
+            db.commit()
+
+        with c.session_transaction() as sess:
+            sess["uid"] = hr_row["id"]
+            sess["name"] = hr_row["name"]
+            sess["role"] = "hr"
+            sess["sv"] = hr_row["session_version"] or 1
+            sess["login_at"] = int(time.time())
+            sess["last_seen"] = int(time.time())
+
+        page = c.get("/hr/powerbi-dashboard")
+        self.assertEqual(page.status_code, 200)
+        res = c.get("/hr/api/powerbi-analytics?date=2026-12-15")
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data["success"])
+        k = data["kpis"]
+        self.assertGreaterEqual(k["present"], 1)
+        self.assertLessEqual(k["late"], k["present"])
+        for d in data["departments"]:
+            self.assertLessEqual(d["late"], d["present"])
+        for s in data["shifts"]:
+            self.assertLessEqual(s["late"], s["present"])
+

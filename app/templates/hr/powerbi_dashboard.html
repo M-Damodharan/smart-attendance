@@ -220,7 +220,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/chart.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/chart.min.js') }}?v={{ asset_v }}"></script>
 <script>
   let presentChart = null;
   let absentChart = null;
@@ -434,13 +434,14 @@
     if (doughnutCtx) {
       if (deptChart) deptChart.destroy();
       const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
+      const hasAny = depts.some(d => d.present > 0);
       deptChart = new Chart(doughnutCtx, {
         type: 'doughnut',
         data: {
-          labels: depts.map(d => d.name),
+          labels: hasAny ? depts.map(d => d.name) : ['No Present Staff'],
           datasets: [{
-            data: depts.map(d => d.present),
-            backgroundColor: colors.slice(0, depts.length),
+            data: hasAny ? depts.map(d => d.present) : [1],
+            backgroundColor: hasAny ? colors.slice(0, depts.length) : ['rgba(148,163,184,0.25)'],
             borderWidth: 0
           }]
         },

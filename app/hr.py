@@ -2174,11 +2174,11 @@ def api_powerbi_analytics():
     total_emps = len(active_emps)
 
     att_rows = db.execute("""
-        SELECT a.*, e.department, s.name as shift_name
+        SELECT a.*, e.department, e.shift_id as emp_shift_id, s.name as shift_name
         FROM attendance a
         JOIN employees e ON e.id=a.emp_id
         LEFT JOIN shifts s ON s.id=a.shift_id
-        WHERE a.date=? AND e.active=1
+        WHERE a.date=? AND e.active=1 AND e.role='employee'
     """, (d2s(target_date),)).fetchall()
 
     present_emp_ids = set()
@@ -2188,30 +2188,38 @@ def api_powerbi_analytics():
     mp_count = 0
 
     dept_map = {}
+    emp_shift_map = {}
     for e in active_emps:
+        emp_shift_map[e["id"]] = e["shift_id"]
         dept = e["department"] or "General"
         if dept not in dept_map:
             dept_map[dept] = {"total": 0, "present": 0, "absent": 0, "late": 0, "half_day": 0}
         dept_map[dept]["total"] += 1
 
+    def _is_present_row(r):
+        st = (r["status"] or "").strip()
+        if st in ("P", "OT", "HD", "IN", "MP"):
+            return True
+        return bool(r["check_in"]) and st not in ("A", "L", "HL", "WO", "H")
+
     for row in att_rows:
-        status = row["status"]
-        is_pres = status in ("P", "OT", "HD", "IN", "MP")
+        status = (row["status"] or "").strip()
+        is_pres = _is_present_row(row)
         if is_pres:
             present_emp_ids.add(row["emp_id"])
             dept = row["department"] or "General"
             if dept in dept_map:
                 dept_map[dept]["present"] += 1
+            if row["late"] == 1:
+                late_count += 1
+                if dept in dept_map:
+                    dept_map[dept]["late"] += 1
         if status == "HD":
             half_day_count += 1
             if dept in dept_map:
                 dept_map[dept]["half_day"] += 1
         if status == "MP":
             mp_count += 1
-        if row["late"] == 1:
-            late_count += 1
-            if dept in dept_map:
-                dept_map[dept]["late"] += 1
         if row["check_in"] and not row["check_out"] and status != "MP":
             working_count += 1
 
@@ -2239,12 +2247,12 @@ def api_powerbi_analytics():
 
     trend_rows = db.execute("""
         SELECT a.date,
-               COUNT(DISTINCT CASE WHEN a.status IN ('P','OT','HD','IN','MP') THEN a.emp_id END) as present_count,
-               COUNT(DISTINCT CASE WHEN a.late=1 THEN a.emp_id END) as late_count,
+               COUNT(DISTINCT CASE WHEN a.status IN ('P','OT','HD','IN','MP') OR (a.check_in IS NOT NULL AND COALESCE(a.status,'') NOT IN ('A','L','HL','WO','H')) THEN a.emp_id END) as present_count,
+               COUNT(DISTINCT CASE WHEN a.late=1 AND (a.status IN ('P','OT','HD','IN','MP') OR (a.check_in IS NOT NULL AND COALESCE(a.status,'') NOT IN ('A','L','HL','WO','H'))) THEN a.emp_id END) as late_count,
                COUNT(DISTINCT CASE WHEN a.status='HD' THEN a.emp_id END) as hd_count
         FROM attendance a
         JOIN employees e ON e.id=a.emp_id
-        WHERE a.date >= ? AND a.date <= ? AND e.active=1
+        WHERE a.date >= ? AND a.date <= ? AND e.active=1 AND e.role='employee'
         GROUP BY a.date
     """, (d2s(past_days_30[0]), d2s(past_days_30[-1]))).fetchall()
     trend_dict = {r["date"]: r for r in trend_rows}
@@ -2286,8 +2294,9 @@ def api_powerbi_analytics():
     for s in shifts:
         s_emps = [e for e in active_emps if e["shift_id"] == s["id"]]
         stot = len(s_emps)
-        spres = len([r for r in att_rows if r["shift_id"] == s["id"] and r["status"] in ("P", "OT", "HD", "IN", "MP")])
-        slate = len([r for r in att_rows if r["shift_id"] == s["id"] and r["late"] == 1])
+        s_rows = [r for r in att_rows if (r["shift_id"] or emp_shift_map.get(r["emp_id"])) == s["id"]]
+        spres = len([r for r in s_rows if _is_present_row(r)])
+        slate = len([r for r in s_rows if _is_present_row(r) and r["late"] == 1])
         sabs = max(0, stot - spres)
         shift_stats.append({
             "id": s["id"],
