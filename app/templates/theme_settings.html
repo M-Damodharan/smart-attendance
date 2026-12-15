@@ -21,6 +21,21 @@
   </div>
 </div>
 
+<!-- SECTION 0: App Language Preference -->
+<section class="card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+    <div>
+      <h3 style="margin: 0; font-size: 1.15rem; font-weight: 700;">🌐 {{ t('profile_language') }}</h3>
+      <span class="muted small">{{ t('profile_language_hint') }}</span>
+    </div>
+    <select id="settings-language-select" onchange="changeAppLanguage(this.value)" style="min-width:240px;padding:9px 12px;border-radius:10px;border:1px solid var(--border-default);background:var(--bg-card);color:var(--text-main);font-size:0.9rem;font-weight:600;">
+      {% for lang in SUPPORTED_LANGUAGES %}
+      <option value="{{ lang['code'] }}" {{ 'selected' if current_lang == lang['code'] }}>{{ lang['flag'] }} {{ lang['native_name'] }} ({{ lang['name'] }})</option>
+      {% endfor %}
+    </select>
+  </div>
+</section>
+
 <!-- SECTION 1: Light Mode vs Dark Mode vs System Default -->
 <section class="card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 8px;">

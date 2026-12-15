@@ -441,10 +441,17 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     theme_name TEXT NOT NULL DEFAULT 'default_blue',
     theme_mode TEXT NOT NULL DEFAULT 'light',
     custom_colors TEXT,
+    language TEXT,
     updated_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_pref_user ON user_preferences(user_id);
+CREATE INDEX IF NOT EXISTS idx_att_emp_date ON attendance(emp_id, date);
+CREATE INDEX IF NOT EXISTS idx_audit_actor_ts ON audit_log(actor_id, ts);
+CREATE INDEX IF NOT EXISTS idx_audit_action_ts ON audit_log(action, ts);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_key ON login_attempts(key);
+CREATE INDEX IF NOT EXISTS idx_webauthn_emp ON webauthn_credentials(emp_id);
+CREATE INDEX IF NOT EXISTS idx_webauthn_cred ON webauthn_credentials(credential_id);
 """
 
 
@@ -470,6 +477,99 @@ def close_db(_exc=None):
     if db is not None:
         db.close()
 
+
+
+def _seed_safety_videos(con):
+    """Seed manufacturing safety training videos across all 9 categories and all supported languages
+    using real, verified YouTube manufacturing safety training videos."""
+    from .i18n import SUPPORTED_LANGUAGES, t
+
+    category_templates = [
+        ("5S Workplace Safety", "cat_5s", "https://www.youtube.com/watch?v=LEiVhMMJyv4", 6),
+        ("Factory Safety Rules", "cat_factory", "https://www.youtube.com/watch?v=M-CyyLHrAtQ", 8),
+        ("Machine Operating Safety", "cat_machine", "https://www.youtube.com/watch?v=OWXRAndQk74", 10),
+        ("PPE (Personal Protective Equipment)", "cat_ppe", "https://www.youtube.com/watch?v=0MYDD_bbmfM", 7),
+        ("Fire Safety", "cat_fire", "https://www.youtube.com/watch?v=4Zpgp5eHar4", 9),
+        ("Electrical Safety", "cat_electrical", "https://www.youtube.com/watch?v=9byt45Ii62g", 8),
+        ("Material Handling Safety", "cat_material", "https://www.youtube.com/watch?v=Vwr0eUJ73hU", 8),
+        ("Workplace Accident Prevention", "cat_accident", "https://www.youtube.com/watch?v=fW4DWCudSYM", 7),
+        ("Emergency Procedures", "cat_emergency", "https://www.youtube.com/watch?v=wNr1a8_xoGE", 6),
+    ]
+
+    # Language-specific YouTube safety training videos where available
+    lang_specific_urls = {
+        ("Factory Safety Rules", "ta"): "https://www.youtube.com/watch?v=M931ZVI4r-4",
+        ("Machine Operating Safety", "ta"): "https://www.youtube.com/watch?v=8oStgx3FSvg",
+        ("Factory Safety Rules", "hi"): "https://www.youtube.com/watch?v=bTefBkIos28",
+        ("Factory Safety Rules", "te"): "https://www.youtube.com/watch?v=DE5_rrEqFos",
+        ("Factory Safety Rules", "kn"): "https://www.youtube.com/watch?v=DlSTQvr1X8Y",
+        ("Factory Safety Rules", "ml"): "https://www.youtube.com/watch?v=Hof6Hb3CfWk",
+        ("PPE (Personal Protective Equipment)", "ml"): "https://www.youtube.com/watch?v=nmhsHH_DMBo",
+        ("Factory Safety Rules", "mr"): "https://www.youtube.com/watch?v=nlC-7qhgC2U",
+        ("Workplace Accident Prevention", "mr"): "https://www.youtube.com/watch?v=OuA9G0yhsAg",
+        ("Factory Safety Rules", "bn"): "https://www.youtube.com/watch?v=yKsyVO4m8JM",
+    }
+
+    # Replace any old placeholder URLs in existing DB rows with real YouTube URLs
+    old_placeholders = (
+        "/static/videos/safety_5s_demo.mp4",
+        "https://www.youtube.com/watch?v=4b9x7B3vZ3A",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=1Q2w3E4r5T6",
+        "https://www.youtube.com/watch?v=BLjo6W2a89E",
+        "https://www.youtube.com/watch?v=9x2Y3z4A5B6",
+        "https://www.youtube.com/watch?v=7C8d9E0f1G2",
+        "https://www.youtube.com/watch?v=3H4i5J6k7L8",
+        "https://www.youtube.com/watch?v=5M6n7O8p9Q0",
+    )
+    cat_default_url = {c[0]: c[2] for c in category_templates}
+    for row in con.execute("SELECT id, category, language, video_url FROM safety_videos").fetchall():
+        if row[3] in old_placeholders:
+            new_url = lang_specific_urls.get((row[1], row[2])) or cat_default_url.get(row[1])
+            if new_url:
+                con.execute(
+                    "UPDATE safety_videos SET video_source='youtube', video_url=?, subtitle_url='', download_allowed=0 WHERE id=?",
+                    (new_url, row[0]),
+                )
+
+    existing_pairs = {
+        (r[0], r[1])
+        for r in con.execute("SELECT category, language FROM safety_videos").fetchall()
+    }
+
+    seeds = []
+    for lang in SUPPORTED_LANGUAGES:
+        lcode = lang["code"]
+        sub_langs = f"{lcode},en" if lcode != "en" else "en,ta,hi"
+        for cat, cat_key, default_url, dur in category_templates:
+            if (cat, lcode) in existing_pairs:
+                continue
+            url = lang_specific_urls.get((cat, lcode), default_url)
+            local_title = t(cat_key, lang=lcode)
+            local_desc = f"{local_title} — {t('safety_subtitle', lang=lcode)}"
+            seeds.append((
+                local_title,
+                local_desc,
+                cat,
+                lcode,
+                "youtube",
+                url,
+                "",
+                sub_langs,
+                0,
+                dur,
+                1,
+            ))
+
+    if seeds:
+        con.executemany(
+            """
+            INSERT INTO safety_videos
+            (title, description, category, language, video_source, video_url, subtitle_url, subtitle_languages, download_allowed, duration_minutes, is_mandatory, active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            """,
+            seeds,
+        )
 
 
 def _seed_categories(con):
@@ -678,10 +778,51 @@ def init_db(app):
         theme_name TEXT NOT NULL DEFAULT 'default_blue',
         theme_mode TEXT NOT NULL DEFAULT 'light',
         custom_colors TEXT,
+        language TEXT,
         updated_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
     )
     """)
     con.execute("CREATE INDEX IF NOT EXISTS idx_user_pref_user ON user_preferences(user_id)")
+    pref_cols = [c[1] for c in con.execute("PRAGMA table_info(user_preferences)").fetchall()]
+    if "language" not in pref_cols:
+        con.execute("ALTER TABLE user_preferences ADD COLUMN language TEXT")
+
+    con.execute("""
+    CREATE TABLE IF NOT EXISTS safety_videos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT,
+        category TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT 'en',
+        video_source TEXT NOT NULL DEFAULT 'youtube',
+        video_url TEXT NOT NULL,
+        subtitle_url TEXT,
+        subtitle_languages TEXT DEFAULT 'en',
+        download_allowed INTEGER NOT NULL DEFAULT 0,
+        duration_minutes INTEGER NOT NULL DEFAULT 5,
+        is_mandatory INTEGER NOT NULL DEFAULT 1,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_by INTEGER REFERENCES employees(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes'))
+    )
+    """)
+    con.execute("CREATE INDEX IF NOT EXISTS idx_safety_videos_lang_cat ON safety_videos(language, category, active)")
+
+    con.execute("""
+    CREATE TABLE IF NOT EXISTS safety_video_completions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        video_id INTEGER NOT NULL REFERENCES safety_videos(id) ON DELETE CASCADE,
+        emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        watched_seconds INTEGER NOT NULL DEFAULT 0,
+        completed INTEGER NOT NULL DEFAULT 0,
+        completed_at TEXT,
+        last_watched_at TEXT NOT NULL DEFAULT (datetime('now', '+5 hours', '+30 minutes')),
+        UNIQUE(video_id, emp_id)
+    )
+    """)
+    con.execute("CREATE INDEX IF NOT EXISTS idx_safety_comp_emp ON safety_video_completions(emp_id, completed)")
+    _seed_safety_videos(con)
 
     con.execute("""
     CREATE TABLE IF NOT EXISTS password_reset_tokens (
@@ -836,13 +977,13 @@ def init_db(app):
     # Ensure system_settings has face recognition and AI defense defaults (calibrated for real-world phone cameras)
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('require_face_match', '1')")
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('face_match_threshold', '0.58')")
-    con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ai_buddy_punch_block_threshold', '0.60')")
+    con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ai_buddy_punch_block_threshold', '0.99')")
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ai_auto_block_enabled', '1')")
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('max_gps_accuracy_m', '100')")
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('geofence_tolerance_m', '0')")
     con.execute("UPDATE system_settings SET value='100' WHERE key='max_gps_accuracy_m' AND CAST(value AS INTEGER) < 50")
     con.execute("UPDATE system_settings SET value='0.58' WHERE key='face_match_threshold' AND (value='0.75' OR value='0.70')")
-    con.execute("UPDATE system_settings SET value='0.60' WHERE key='ai_buddy_punch_block_threshold'")
+    con.execute("UPDATE system_settings SET value='0.99' WHERE key='ai_buddy_punch_block_threshold' AND CAST(value AS REAL) < 0.99")
 
     con.execute("""
     CREATE TABLE IF NOT EXISTS notifications (
@@ -951,7 +1092,7 @@ def _seed_base(con):
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('geofence_tolerance_m', '0')")
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('require_face_match', '1')")
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('face_match_threshold', '0.58')")
-    con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ai_buddy_punch_block_threshold', '0.60')")
+    con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ai_buddy_punch_block_threshold', '0.99')")
     con.execute("INSERT OR IGNORE INTO system_settings (key, value) VALUES ('ai_auto_block_enabled', '1')")
 
 

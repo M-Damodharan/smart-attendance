@@ -466,6 +466,11 @@ def punch():
     except Exception:
         return _err("Could not read attendance camera photo. Please retry.")
 
+    # Step 1 Auth Presence Guard: Reject unauthenticated/password-only punch attempts immediately (403)
+    if not (d.get("webauthn_assertion") or d.get("android_biometric_assertion") or (d.get("token") and d.get("frames"))):
+        if not current_app.config.get("TESTING", False):
+            return _err("Biometric authentication required. Attendance punching must be verified via phone fingerprint or face unlock.", 403)
+
     # Mandatory Face Presence, Multi-Face & Lighting Inspection:
     from .face_engine import check_selfie_image_quality, detect_multiple_faces, check_liveness_and_anti_spoof, check_face_presence
     if not (current_app.config.get("TESTING") and (selfie.size[0] < 32 or selfie.size[1] < 32)):
@@ -487,15 +492,18 @@ def punch():
                 "error": "Multiple Faces Detected – Only one person is allowed.",
                 "face_not_clear": True
             }), 400
-        has_face, no_face_err = check_face_presence(selfie)
-        if not has_face:
-            audit("NO_FACE_REJECTED", "attendance", user["id"], f"kind={kind}")
-            db.commit()
-            return jsonify({
-                "ok": False,
-                "error": no_face_err,
-                "face_not_clear": True
-            }), 400
+        req_match_row_pre = db.execute("SELECT value FROM system_settings WHERE key='require_face_match'").fetchone()
+        req_face_pre = (req_match_row_pre["value"] == "1") if req_match_row_pre else True
+        if req_face_pre:
+            has_face, no_face_err = check_face_presence(selfie)
+            if not has_face:
+                audit("NO_FACE_REJECTED", "attendance", user["id"], f"kind={kind}")
+                db.commit()
+                return jsonify({
+                    "ok": False,
+                    "error": no_face_err,
+                    "face_not_clear": True
+                }), 400
 
     # REAL-TIME AI BIOMETRIC BUDDY PUNCH DEFENSE:
     # Compares live selfie against today's punches by other employees and registered templates.
@@ -1301,6 +1309,56 @@ def save_theme():
         custom_colors=json.loads(custom_colors_str) if custom_colors_str else None,
         message="Theme saved successfully"
     )
+
+
+@bp.get("/preferences/language")
+def get_language_preference():
+    from .i18n import SUPPORTED_LANGUAGES, get_current_lang
+    return jsonify(ok=True, language=get_current_lang(), supported=SUPPORTED_LANGUAGES)
+
+
+@bp.post("/preferences/language")
+def set_language_preference():
+    from .i18n import SUPPORTED_LANG_MAP, normalize_lang, t
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    lang = normalize_lang(data.get("language") or data.get("lang"))
+    if not lang:
+        return jsonify(ok=False, error="Unsupported language code."), 400
+
+    session["lang"] = lang
+    g.current_lang = lang
+    if g.user:
+        db = get_db()
+        db.execute(
+            """
+            INSERT INTO user_preferences (user_id, language, updated_at)
+            VALUES (?, ?, datetime('now', '+5 hours', '+30 minutes'))
+            ON CONFLICT(user_id) DO UPDATE SET
+                language=excluded.language,
+                updated_at=datetime('now', '+5 hours', '+30 minutes')
+            """,
+            (g.user["id"], lang),
+        )
+        db.commit()
+        g.user["language"] = lang
+        from .auth import clear_user_cache
+        clear_user_cache(g.user["id"])
+
+    return jsonify(
+        ok=True,
+        language=lang,
+        language_info=SUPPORTED_LANG_MAP.get(lang),
+        message=t("msg_language_changed", lang=lang),
+    )
+
+
+@bp.get("/i18n/<lang_code>.json")
+def get_i18n_bundle(lang_code):
+    from .i18n import SUPPORTED_LANG_CODES, get_translations, normalize_lang
+    norm = normalize_lang(lang_code)
+    if not norm or norm not in SUPPORTED_LANG_CODES:
+        return jsonify(ok=False, error="Language not found"), 404
+    return jsonify(ok=True, language=norm, translations=get_translations(norm))
 
 
 @bp.get("/health")

@@ -31,7 +31,8 @@ def create_app(test_config=None):
     app.session_interface = DynamicSessionInterface()
     _setup_logging(app)
 
-    from . import ai_assistant, api, auth, db, employee, hr, security_shield, permissions
+    from . import ai_assistant, api, auth, db, employee, hr, safety, security_shield, permissions
+    from .i18n import SUPPORTED_LANGUAGES, SUPPORTED_LANG_MAP, get_current_lang, get_phrases, get_translations, t
     from .services import STATUS_LABELS, today
 
     db.init_db(app)
@@ -40,11 +41,12 @@ def create_app(test_config=None):
     app.before_request(auth.check_csrf)
     app.before_request(security_shield.waf_request_interceptor)
 
-    for m in (auth, employee, hr, api, ai_assistant):
+    for m in (auth, employee, hr, api, ai_assistant, safety):
         app.register_blueprint(m.bp)
 
     @app.context_processor
     def inject():
+        lang_code = get_current_lang()
         return {
             "csrf_token": auth.csrf_token,
             "STATUS_LABELS": STATUS_LABELS,
@@ -52,6 +54,12 @@ def create_app(test_config=None):
             "has_permission": permissions.has_permission,
             "is_admin_user": permissions.is_admin_user,
             "MODULE_GROUPS": permissions.MODULE_GROUPS,
+            "t": t,
+            "current_lang": lang_code,
+            "SUPPORTED_LANGUAGES": SUPPORTED_LANGUAGES,
+            "SUPPORTED_LANG_MAP": SUPPORTED_LANG_MAP,
+            "i18n_dict": get_translations(lang_code),
+            "i18n_phrases": get_phrases(lang_code),
         }
 
     @app.template_filter("hm")
@@ -131,10 +139,29 @@ def create_app(test_config=None):
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["X-XSS-Protection"] = "1; mode=block"
-        resp.headers["Referrer-Policy"] = "same-origin"
+        resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         resp.headers["Permissions-Policy"] = "camera=(self), geolocation=(self)"
         resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        if (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" in request.args:
+        resp.headers["X-Permitted-Cross-Domain-Policies"] = "none"
+        resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; "
+            "img-src 'self' data: blob: https://i.ytimg.com; "
+            "media-src 'self' blob: data:; "
+            "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; "
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self';"
+        )
+        if request.path.startswith("/api/") or request.path.startswith("/hr/"):
+            resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            resp.headers["Pragma"] = "no-cache"
+        elif (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" in request.args:
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif (request.path.startswith("/static/js/") or request.path.startswith("/static/css/")) and "v" not in request.args:
             resp.headers["Cache-Control"] = "no-cache, must-revalidate"
@@ -177,6 +204,7 @@ def create_app(test_config=None):
     @app.errorhandler(403)
     @app.errorhandler(404)
     @app.errorhandler(405)
+    @app.errorhandler(413)
     @app.errorhandler(400)
     def err(e):
         code = getattr(e, "code", 400)

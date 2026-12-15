@@ -1,12 +1,32 @@
 {% from "_macros.html" import flash_msgs %}
 <!doctype html>
-<html lang="en">
+<html lang="{{ current_lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f3d4f">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <title>{% block title %}SBG · Smart Attendance{% endblock %}</title>
+  <title>{% block title %}{{ t('app_name') }}{% endblock %}</title>
+  <script>
+    window.SBG_LANG = {{ current_lang|tojson }};
+    window.SBG_I18N = {{ i18n_dict|tojson }};
+    window.SBG_PHRASES = {{ i18n_phrases|tojson }};
+    window.t = function(k) { return (window.SBG_I18N && window.SBG_I18N[k]) || k; };
+    window.changeAppLanguage = async function(lang) {
+      try {
+        const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const res = await fetch('/api/preferences/language', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
+          body: JSON.stringify({ language: lang })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          window.location.reload();
+        }
+      } catch (e) { console.error('Language switch failed:', e); }
+    };
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="SBG Attendance">
@@ -27,9 +47,9 @@
         const kColor = curUid ? ('sbg_u_' + curUid + '_color') : 'sbg_guest_color';
         const kCustom = curUid ? ('sbg_u_' + curUid + '_custom') : 'sbg_guest_custom';
 
-        const srvName = {{ (g.user.get('theme_name') or '')|tojson if g.user else '""' }};
-        const srvMode = {{ (g.user.get('theme_mode') or '')|tojson if g.user else '""' }};
-        const srvColors = {{ (g.user.get('custom_colors') or '')|tojson if g.user else '""' }};
+        const srvName = {{ ((g.user.get('theme_name') or '') if g.user else '')|tojson }};
+        const srvMode = {{ ((g.user.get('theme_mode') or '') if g.user else '')|tojson }};
+        const srvColors = {{ ((g.user.get('custom_colors') or '') if g.user else '')|tojson }};
 
         if (curUid) {
           // Always sync authoritative DB preferences for this specific user ID
@@ -144,22 +164,22 @@
       <div class="notif-dropdown-menu" id="notif-dropdown-menu" style="display:none;">
         <div class="notif-dropdown-header">
           <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-weight:700;font-size:0.92rem;color:var(--text-main);">Notifications</span>
+            <span style="font-weight:700;font-size:0.92rem;color:var(--text-main);">{{ t('notif_title') }}</span>
             <span class="badge sm b-approved" id="notif-unread-pill" style="display:none;font-size:0.65rem;">0 unread</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="notif-mark-all-btn" onclick="markAllNotificationsRead(event)" title="Mark all as read and remove old messages">Mark all read</button>
-            <button type="button" class="notif-clear-btn" onclick="clearAllNotifications(event)" title="Clear and remove all notifications">Clear all</button>
+            <button type="button" class="notif-mark-all-btn" onclick="markAllNotificationsRead(event)" title="{{ t('notif_mark_all') }}">{{ t('notif_mark_all') }}</button>
+            <button type="button" class="notif-clear-btn" onclick="clearAllNotifications(event)" title="{{ t('notif_clear_all') }}">{{ t('notif_clear_all') }}</button>
           </div>
         </div>
         <div class="notif-dropdown-list" id="notif-dropdown-list">
-          <div class="notif-empty-state">Loading notifications...</div>
+          <div class="notif-empty-state">{{ t('notif_loading') }}</div>
         </div>
         <div class="notif-dropdown-footer">
           {% if g.user['role'] == 'hr' %}
-          <a href="{{ url_for('hr.approvals') }}" class="notif-footer-link">View All Approvals &rarr;</a>
+          <a href="{{ url_for('hr.approvals') }}" class="notif-footer-link">{{ t('notif_view_approvals') }} &rarr;</a>
           {% else %}
-          <a href="{{ url_for('emp.history') }}" class="notif-footer-link">View Attendance History &rarr;</a>
+          <a href="{{ url_for('emp.history') }}" class="notif-footer-link">{{ t('notif_view_history') }} &rarr;</a>
           {% endif %}
         </div>
       </div>
@@ -183,17 +203,17 @@
     {% endif %}
 
     <div class="user-links">
-      <button type="button" class="nav-action-link" onclick="openProfileModal()" title="View &amp; Update Basic Details">
+      <button type="button" class="nav-action-link" onclick="openProfileModal()" title="{{ t('nav_profile_settings') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        <span>Profile</span>
+        <span>{{ t('nav_profile') }}</span>
       </button>
-      <a href="{{ url_for('auth.change_password') }}" class="nav-action-link" title="Change password">
+      <a href="{{ url_for('auth.change_password') }}" class="nav-action-link" title="{{ t('nav_change_password') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-        <span>Password</span>
+        <span>{{ t('nav_password') }}</span>
       </a>
-      <a href="{{ url_for('auth.logout') }}" class="nav-action-link logout" title="Sign out">
+      <a href="{{ url_for('auth.logout') }}" class="nav-action-link logout" title="{{ t('nav_logout') }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-        <span>Logout</span>
+        <span>{{ t('nav_logout') }}</span>
       </a>
     </div>
   </div>
@@ -216,161 +236,169 @@
   {% if has_permission(g.user, 'hr_dashboard', 'view') %}
   <a href="{{ url_for('hr.dashboard') }}" class="{{ 'on' if ep=='hr.dashboard' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-    <span>Dashboard</span>
+    <span>{{ t('nav_dashboard') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_powerbi', 'view') %}
   <a href="{{ url_for('hr.powerbi_dashboard') }}" class="{{ 'on' if ep=='hr.powerbi_dashboard' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="4"/><line x1="12" y1="20" x2="12" y2="10"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
-    <span>Power BI</span>
+    <span>{{ t('nav_powerbi') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_attendance', 'view') %}
   <a href="{{ url_for('hr.attendance') }}" class="{{ 'on' if ep=='hr.attendance' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-    <span>Attendance</span>
+    <span>{{ t('nav_attendance') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_sunday_working', 'view') %}
   <a href="{{ url_for('hr.sunday_working') }}" class="{{ 'on' if ep in ('hr.sunday_working', 'hr.sunday_working_assign') }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="2"/></svg>
-    <span>Sunday Duty</span>
+    <span>{{ t('nav_sunday_duty') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_late_coming', 'view') %}
   <a href="{{ url_for('hr.late_coming') }}" class="{{ 'on' if ep in ('hr.late_coming', 'hr.late_coming_decide') }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-    <span>Late Coming</span>
+    <span>{{ t('nav_late_coming') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_missed_punches', 'view') %}
   <a href="{{ url_for('hr.missed_punches') }}" class="{{ 'on' if ep in ('hr.missed_punches', 'hr.missed_punch_resolve') }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-    <span>Missed Punches</span>
+    <span>{{ t('nav_missed_punches') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_payroll', 'view') %}
   <a href="{{ url_for('hr.payroll') }}" class="{{ 'on' if ep in ('hr.payroll', 'hr.payroll_setup', 'hr.payroll_payslip') }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
-    <span>Payroll</span>
+    <span>{{ t('nav_payroll') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_employees', 'view') %}
   <a href="{{ url_for('hr.employees') }}" class="{{ 'on' if ep in ('hr.employees','hr.employee_form') }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-    <span>Employees</span>
+    <span>{{ t('nav_employees') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_shifts', 'view') %}
   <a href="{{ url_for('hr.shifts') }}" class="{{ 'on' if ep=='hr.shifts' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-    <span>Shifts</span>
+    <span>{{ t('nav_shifts') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_approvals', 'view') %}
   <a href="{{ url_for('hr.approvals') }}" class="{{ 'on' if ep=='hr.approvals' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-    <span>Approvals</span>
+    <span>{{ t('nav_approvals') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_corrections', 'view') %}
   <a href="{{ url_for('hr.corrections') }}" class="{{ 'on' if ep=='hr.corrections' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-    <span>Corrections</span>
+    <span>{{ t('nav_corrections') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_reports', 'view') %}
   <a href="{{ url_for('hr.reports') }}" class="{{ 'on' if ep=='hr.reports' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-    <span>Reports</span>
+    <span>{{ t('nav_reports') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_settings', 'view') %}
   <a href="{{ url_for('hr.settings') }}" class="{{ 'on' if ep=='hr.settings' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-    <span>Settings</span>
+    <span>{{ t('nav_settings') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_permissions', 'view') %}
   <a href="{{ url_for('hr.permissions') }}" class="{{ 'on' if ep in ('hr.permissions', 'hr.permissions_save') }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1"/></svg>
-    <span>Permissions</span>
+    <span>{{ t('nav_permissions') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'hr_cloud_backup', 'view') %}
   <a href="{{ url_for('hr.cloud_backup_sync') }}" class="{{ 'on' if ep=='hr.cloud_backup_sync' }}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="13 11 16 14 13 17"/></svg>
-    <span>Cloud Sync</span>
+    <span>{{ t('nav_cloud_sync') }}</span>
   </a>
   {% endif %}
+  <a href="{{ url_for('safety.hr_safety_videos') }}" class="{{ 'on' if ep in ('safety.hr_safety_videos', 'safety.safety_videos_page') }}" title="{{ t('nav_safety_videos') }}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+    <span>{{ t('nav_safety_videos') }}</span>
+  </a>
   <a href="{{ url_for('emp.theme_settings') }}" class="{{ 'on' if ep in ('emp.theme_settings', 'hr.theme_settings') }}" title="Customize Application Themes &amp; Colors">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20"/><circle cx="12" cy="12" r="4"/></svg>
-    <span>Themes</span>
+    <span>{{ t('nav_themes') }}</span>
   </a>
 {% else %}
   {% if has_permission(g.user, 'emp_dashboard', 'view') %}
   <a href="{{ url_for('emp.dashboard') }}" class="{{ 'on' if ep=='emp.dashboard' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-    <span>Home</span>
+    <span>{{ t('nav_home') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_punch', 'view') %}
   <a href="{{ url_for('emp.punch') }}" class="{{ 'on' if ep=='emp.punch' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-    <span>Punch</span>
+    <span>{{ t('nav_punch') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_salary', 'view') %}
   <a href="{{ url_for('emp.my_salary') }}" class="{{ 'on' if ep in ('emp.my_salary', 'emp.my_payslip') }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
-    <span>My Salary</span>
+    <span>{{ t('nav_my_salary') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_leave', 'view') %}
   <a href="{{ url_for('emp.leave') }}" class="{{ 'on' if ep=='emp.leave' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-    <span>Leave</span>
+    <span>{{ t('nav_leave') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_sunday_duty', 'view') %}
   <a href="{{ url_for('emp.my_sunday_duty') }}" class="{{ 'on' if ep=='emp.my_sunday_duty' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><circle cx="12" cy="14" r="2"/></svg>
-    <span>Sunday Duty</span>
+    <span>{{ t('nav_sunday_duty') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_late_submit', 'view') %}
   <a href="{{ url_for('emp.late_coming_submit') }}" class="{{ 'on' if ep=='emp.late_coming_submit' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-    <span>Late Reason</span>
+    <span>{{ t('nav_late_reason') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_od', 'view') %}
   <a href="{{ url_for('emp.od') }}" class="{{ 'on' if ep=='emp.od' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-    <span>On Duty</span>
+    <span>{{ t('nav_od') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_permission', 'view') %}
   <a href="{{ url_for('emp.permission') }}" class="{{ 'on' if ep=='emp.permission' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-    <span>Permission</span>
+    <span>{{ t('nav_permission') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_history', 'view') %}
   <a href="{{ url_for('emp.history') }}" class="{{ 'on' if ep=='emp.history' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-    <span>History</span>
+    <span>{{ t('nav_history') }}</span>
   </a>
   {% endif %}
   {% if has_permission(g.user, 'emp_face_id', 'view') %}
   <a href="{{ url_for('emp.face_change') }}" class="{{ 'on' if ep=='emp.face_change' }}">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-    <span>Face ID</span>
+    <span>{{ t('nav_face_id') }}</span>
   </a>
   {% endif %}
+  <a href="{{ url_for('safety.safety_videos_page') }}" class="{{ 'on' if ep=='safety.safety_videos_page' }}" title="{{ t('nav_safety_videos') }}">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+    <span>{{ t('nav_safety_videos') }}</span>
+  </a>
   <a href="{{ url_for('emp.theme_settings') }}" class="{{ 'on' if ep in ('emp.theme_settings', 'hr.theme_settings') }}" title="Customize Application Themes &amp; Colors">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20"/><circle cx="12" cy="12" r="4"/></svg>
-    <span>Themes</span>
+    <span>{{ t('nav_themes') }}</span>
   </a>
 
   {# If an employee has custom view permissions for HR modules, render them cleanly #}
@@ -394,9 +422,9 @@
   {% endif %}
 {% endif %}
   <div class="nav-drawer-footer">
-    <button type="button" class="nav-drawer-footer-btn" onclick="toggleMobileNav(false); openProfileModal();">👤 Profile &amp; Settings</button>
-    <a href="{{ url_for('auth.change_password') }}" class="nav-drawer-footer-btn">🔒 Change Password</a>
-    <a href="{{ url_for('auth.logout') }}" class="nav-drawer-footer-btn logout">🚪 Sign Out / Logout</a>
+    <button type="button" class="nav-drawer-footer-btn" onclick="toggleMobileNav(false); openProfileModal();">👤 {{ t('nav_profile_settings') }}</button>
+    <a href="{{ url_for('auth.change_password') }}" class="nav-drawer-footer-btn">🔒 {{ t('nav_change_password') }}</a>
+    <a href="{{ url_for('auth.logout') }}" class="nav-drawer-footer-btn logout">🚪 {{ t('nav_sign_out') }}</a>
   </div>
 </nav>
 </div>
@@ -407,7 +435,7 @@
   <div class="global-back-bar" style="margin-bottom:0.85rem;display:flex;align-items:center;">
     <button type="button" class="btn sm" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.href='{{ url_for('hr.dashboard' if g.user['role']=='hr' else 'emp.dashboard') }}'; }" style="display:inline-flex;align-items:center;gap:6px;padding:0.4rem 0.85rem;min-height:34px;font-size:0.82rem;border-radius:10px;">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>Back</span>
+      <span>{{ t('nav_back') }}</span>
     </button>
   </div>
   {% endif %}
@@ -446,7 +474,7 @@
           </svg>
         </div>
         <div>
-          <h4>SBG AI Assistant</h4>
+          <h4>{{ t('ai_assistant_title') }}</h4>
           <span class="ai-status-indicator">Online &bull; Live Attendance Intelligence</span>
         </div>
       </div>
@@ -556,17 +584,26 @@
           <input type="email" id="prof_email" name="email" value="{{ g.user['email'] or '' }}" style="width:100%">
         </div>
         <div class="form-group" style="margin-bottom:1.1rem">
-          <label for="prof_emergency" style="display:block;font-size:0.84rem;margin-bottom:4px;font-weight:600">Emergency Contact Number</label>
+          <label for="prof_emergency" style="display:block;font-size:0.84rem;margin-bottom:4px;font-weight:600">{{ t('profile_emergency') }}</label>
           <input type="tel" id="prof_emergency" name="emergency_contact" value="{{ g.user['emergency_contact'] or '' }}" style="width:100%">
+        </div>
+        <div class="form-group" style="margin-bottom:1.1rem;padding:10px 12px;background:var(--bg-surface);border-radius:10px;border:1px solid var(--border-default);">
+          <label for="prof_language" style="display:block;font-size:0.84rem;margin-bottom:4px;font-weight:700;color:var(--brand-accent);">🌐 {{ t('profile_language') }}</label>
+          <select id="prof_language" onchange="changeAppLanguage(this.value)" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border-default);background:var(--bg-card);color:var(--text-main);font-size:0.88rem;font-weight:600;">
+            {% for lang in SUPPORTED_LANGUAGES %}
+            <option value="{{ lang['code'] }}" {{ 'selected' if current_lang == lang['code'] }}>{{ lang['flag'] }} {{ lang['native_name'] }} ({{ lang['name'] }})</option>
+            {% endfor %}
+          </select>
+          <span class="muted small" style="display:block;margin-top:4px;">{{ t('profile_language_hint') }}</span>
         </div>
         <div id="profile-update-status" style="margin-bottom:1rem;font-size:0.84rem;display:none"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
           <a href="{{ url_for('emp.theme_settings') }}" class="btn sm" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:6px 12px;border-radius:8px;text-decoration:none;">
-            <span>🎨</span> Customize Theme
+            <span>🎨</span> {{ t('profile_customize_theme') }}
           </a>
           <div style="display:flex;gap:8px;">
-            <button type="button" class="btn sm" onclick="closeProfileModal()">Cancel</button>
-            <button type="submit" class="btn sm primary" id="btn-save-profile">Save Details</button>
+            <button type="button" class="btn sm" onclick="closeProfileModal()">{{ t('btn_cancel') }}</button>
+            <button type="submit" class="btn sm primary" id="btn-save-profile">{{ t('profile_save_details') }}</button>
           </div>
         </div>
       </form>
@@ -602,6 +639,7 @@
 </footer>
 {% endif %}
 
+<script src="{{ url_for('static', filename='js/i18n.js') }}?v={{ asset_v }}"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}?v={{ asset_v }}"></script>
 {% block scripts %}{% endblock %}
 </body>

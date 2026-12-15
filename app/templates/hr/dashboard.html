@@ -123,11 +123,11 @@
   <div class="hr-exec-top">
     <div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <h2 style="margin:0;">Executive HR Dashboard</h2>
-        <span class="badge b-approved" style="font-size:0.75rem;">● Live Sync (IST)</span>
+        <h2 style="margin:0;">{{ t('hr_exec_dashboard') }}</h2>
+        <span class="badge b-approved" style="font-size:0.75rem;">● {{ t('hr_live_sync') }}</span>
       </div>
       <div class="muted small" style="margin-top:4px;">
-        Today: <strong>{{ today.strftime('%A, %d %B %Y') }}</strong> · Sri Balaji Gears Attendance Intelligence
+        {{ t('hr_today') }}: <strong>{{ today.strftime('%A, %d %B %Y') }}</strong> · {{ t('app_subtitle') }}
       </div>
     </div>
 
@@ -142,26 +142,27 @@
         </div>
       </div>
       <span class="ai-analysis-badge-mini">
-        <span class="telemetry-dot pulse"></span> AI Biometrics Active
+        <span class="telemetry-dot pulse"></span> {{ t('hr_ai_active') }}
       </span>
     </div>
   </div>
 
   <div class="hr-action-bar">
-    <a class="btn sm primary" href="{{ url_for('hr.powerbi_dashboard') }}" style="background:linear-gradient(135deg, #f59e0b, #d97706);border-color:#d97706;font-weight:700;">📊 Power BI Analytics</a>
-    <a class="btn sm primary" href="{{ url_for('hr.cloud_backup_sync') }}" style="background:linear-gradient(135deg, #059669, #10b981);border-color:#10b981;font-weight:700;">☁️ Cloud Backup &amp; Sync</a>
-    <a class="btn sm primary" href="{{ url_for('hr.payroll') }}" style="background:linear-gradient(135deg, #4f46e5, #6366f1);border-color:#6366f1;font-weight:700;">💰 Monthly Payroll</a>
-    <a class="btn sm" href="{{ url_for('hr.sunday_working') }}">📅 Sunday Duty</a>
-    <a class="btn sm" href="{{ url_for('hr.late_coming') }}">⏰ Late Coming</a>
+    <a class="btn sm primary" href="{{ url_for('hr.powerbi_dashboard') }}" style="background:linear-gradient(135deg, #f59e0b, #d97706);border-color:#d97706;font-weight:700;">📊 {{ t('hr_btn_powerbi') }}</a>
+    <a class="btn sm primary" href="{{ url_for('hr.cloud_backup_sync') }}" style="background:linear-gradient(135deg, #059669, #10b981);border-color:#10b981;font-weight:700;">☁️ {{ t('hr_btn_cloud') }}</a>
+    <a class="btn sm primary" href="{{ url_for('hr.payroll') }}" style="background:linear-gradient(135deg, #4f46e5, #6366f1);border-color:#6366f1;font-weight:700;">💰 {{ t('hr_btn_payroll') }}</a>
+    <a class="btn sm" href="{{ url_for('hr.sunday_working') }}">📅 {{ t('hr_btn_sunday') }}</a>
+    <a class="btn sm" href="{{ url_for('hr.late_coming') }}">⏰ {{ t('hr_btn_late') }}</a>
     <button type="button" class="btn sm" onclick="toggleAIChat(true)" style="display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);color:#fff;border-color:#38bdf8;">
-      <span>🤖 Ask AI Assistant</span>
+      <span>🤖 {{ t('hr_btn_ask_ai') }}</span>
     </button>
-    <a class="btn sm" href="{{ url_for('hr.face_security_audit') }}" style="border-color:#ef4444;color:#ef4444;font-weight:700">🛡️ AI Face Audit</a>
-    <a class="btn sm" href="{{ url_for('hr.missed_punches') }}" style="border-color:#ef4444;color:#ef4444;font-weight:700">⚠️ Missed Punches ({{ pending_mp_count }})</a>
-    <a class="btn sm primary" href="{{ url_for('hr.shifts') }}">⚡ Bulk Shifts &amp; Rotation</a>
-    <a class="btn sm" href="{{ url_for('hr.corrections') }}">+ Manual Punch</a>
-    <a class="btn sm" href="{{ url_for('hr.attendance') }}">Daily Register</a>
-    <a class="btn sm" href="{{ url_for('hr.settings') }}#maintenance" title="System Maintenance &amp; Safe Cache Cleanup">🧹 Clear Cache</a>
+    <a class="btn sm" href="{{ url_for('hr.face_security_audit') }}" style="border-color:#ef4444;color:#ef4444;font-weight:700">🛡️ {{ t('hr_btn_face_audit') }}</a>
+    <a class="btn sm" href="{{ url_for('hr.missed_punches') }}" style="border-color:#ef4444;color:#ef4444;font-weight:700">⚠️ {{ t('hr_btn_missed') }} ({{ pending_mp_count }})</a>
+    <a class="btn sm primary" href="{{ url_for('hr.shifts') }}">⚡ {{ t('hr_btn_bulk_shifts') }}</a>
+    <a class="btn sm" href="{{ url_for('hr.corrections') }}">{{ t('hr_btn_manual_punch') }}</a>
+    <a class="btn sm" href="{{ url_for('hr.attendance') }}">{{ t('hr_btn_daily_reg') }}</a>
+    <a class="btn sm" href="{{ url_for('safety.hr_safety_videos') }}">🦺 {{ t('nav_safety_videos') }}</a>
+    <a class="btn sm" href="{{ url_for('hr.settings') }}#maintenance" title="{{ t('hr_btn_clear_cache') }}">🧹 {{ t('hr_btn_clear_cache') }}</a>
   </div>
 </div>
 
@@ -169,8 +170,8 @@
 <div class="card" style="padding:1.25rem;margin-bottom:1.25rem;border-radius:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
     <div>
-      <h3 style="margin:0;font-size:1.05rem">Workforce &amp; Biometric Security Overview</h3>
-      <span class="muted small">4-Department Architecture &bull; One Face, One Account Binding</span>
+      <h3 style="margin:0;font-size:1.05rem">{{ t('hr_workforce_title') }}</h3>
+      <span class="muted small">{{ t('hr_workforce_sub') }}</span>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       {% if pending_mp_count %}
@@ -193,32 +194,32 @@
 
   <div class="workforce-grid">
     <div class="workforce-tier-card">
-      <span class="tier-title">💼 Staff Portal</span>
+      <span class="tier-title">💼 {{ t('hr_tier_staff') }}</span>
       <b class="tier-number staff">{{ workforce['staff'] }}</b>
-      <span class="tier-sub">General / Staff Shift</span>
+      <span class="tier-sub">{{ t('hr_tier_staff_sub') }}</span>
     </div>
     <div class="workforce-tier-card">
-      <span class="tier-title">⚙️ Employees (Rotating)</span>
+      <span class="tier-title">⚙️ {{ t('hr_tier_emp') }}</span>
       <b class="tier-number employees">{{ workforce['employees'] }}</b>
-      <span class="tier-sub">Morning / Evening Shifts</span>
+      <span class="tier-sub">{{ t('hr_tier_emp_sub') }}</span>
     </div>
     <div class="workforce-tier-card">
-      <span class="tier-title">👷 Contract Labour</span>
+      <span class="tier-title">👷 {{ t('hr_tier_contract') }}</span>
       <b class="tier-number contract">{{ workforce['contract'] }}</b>
-      <span class="tier-sub">Independent Shift Control</span>
+      <span class="tier-sub">{{ t('hr_tier_contract_sub') }}</span>
     </div>
     <div class="workforce-tier-card">
-      <span class="tier-title">📊 Accounts &amp; Finance</span>
+      <span class="tier-title">📊 {{ t('hr_tier_accounts') }}</span>
       <b class="tier-number accounts">{{ workforce['accounts'] }}</b>
-      <span class="tier-sub">General Shift (09:00–18:00)</span>
+      <span class="tier-sub">{{ t('hr_tier_accounts_sub') }}</span>
     </div>
     <div class="workforce-tier-card">
-      <span class="tier-title">🔒 Biometric Face Binding</span>
+      <span class="tier-title">🔒 {{ t('hr_tier_face') }}</span>
       <div style="margin-top:2px;font-size:0.95rem">
-        <span style="color:#10b981;font-weight:800">{{ face_stats['registered'] }}</span> Verified &bull;
-        <span style="color:#f59e0b;font-weight:800">{{ face_stats['pending_setup'] }}</span> Pending
+        <span style="color:#10b981;font-weight:800">{{ face_stats['registered'] }}</span> {{ t('hr_verified') }} &bull;
+        <span style="color:#f59e0b;font-weight:800">{{ face_stats['pending_setup'] }}</span> {{ t('hr_pending') }}
       </div>
-      <a href="{{ url_for('hr.employees') }}" class="tier-sub" style="color:var(--brand-accent);font-weight:700;margin-top:4px">View All Staff &rarr;</a>
+      <a href="{{ url_for('hr.employees') }}" class="tier-sub" style="color:var(--brand-accent);font-weight:700;margin-top:4px">{{ t('hr_view_all_staff') }} &rarr;</a>
     </div>
   </div>
 </div>
@@ -226,37 +227,37 @@
 <!-- Active Employee Category Policies Overview -->
 <div class="card" style="padding:1rem 1.25rem;margin-bottom:1.25rem;background:var(--bg-surface);border:1px solid var(--border-default);">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
-    <span style="font-weight:700;font-size:0.82rem;color:var(--brand-accent);text-transform:uppercase;letter-spacing:0.5px;">Active Category Working Rules &amp; Overtime Policies</span>
-    <a href="{{ url_for('hr.settings') }}" class="muted small" style="color:var(--brand-accent);">Manage in Settings →</a>
+    <span style="font-weight:700;font-size:0.82rem;color:var(--brand-accent);text-transform:uppercase;letter-spacing:0.5px;">{{ t('hr_policy_title') }}</span>
+    <a href="{{ url_for('hr.settings') }}" class="muted small" style="color:var(--brand-accent);">{{ t('hr_manage_settings') }} →</a>
   </div>
   <div class="policy-grid">
     <div class="policy-card-item">
       <div>
-        <span style="font-weight:700;font-size:0.9rem;">Staff Category</span>
-        <span class="muted small" style="display:block">10 Regular Working Hours/day</span>
+        <span style="font-weight:700;font-size:0.9rem;">{{ t('hr_cat_staff') }}</span>
+        <span class="muted small" style="display:block">{{ t('hr_cat_staff_rule') }}</span>
       </div>
-      <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);font-weight:600;">Hours &gt; 10 = OT</span>
+      <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);font-weight:600;">{{ t('hr_cat_staff_ot') }}</span>
     </div>
     <div class="policy-card-item">
       <div>
-        <span style="font-weight:700;font-size:0.9rem;">Employees Category</span>
-        <span class="muted small" style="display:block">12 Regular Working Hours/day</span>
+        <span style="font-weight:700;font-size:0.9rem;">{{ t('hr_cat_emp') }}</span>
+        <span class="muted small" style="display:block">{{ t('hr_cat_emp_rule') }}</span>
       </div>
-      <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);font-weight:600;">Hours &gt; 12 = OT</span>
+      <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);font-weight:600;">{{ t('hr_cat_emp_ot') }}</span>
     </div>
     <div class="policy-card-item">
       <div>
-        <span style="font-weight:700;font-size:0.9rem;">Contract Employees</span>
-        <span class="muted small" style="display:block">10 Regular Hours + 2 Hours OT</span>
+        <span style="font-weight:700;font-size:0.9rem;">{{ t('hr_cat_contract') }}</span>
+        <span class="muted small" style="display:block">{{ t('hr_cat_contract_rule') }}</span>
       </div>
-      <span class="badge" style="background:var(--status-ot-bg);color:var(--status-ot);font-weight:600;">Configured 2h OT</span>
+      <span class="badge" style="background:var(--status-ot-bg);color:var(--status-ot);font-weight:600;">{{ t('hr_cat_contract_ot') }}</span>
     </div>
     <div class="policy-card-item">
       <div>
-        <span style="font-weight:700;font-size:0.9rem;">Accounts &amp; Finance</span>
-        <span class="muted small" style="display:block">10 Regular Working Hours/day</span>
+        <span style="font-weight:700;font-size:0.9rem;">{{ t('hr_cat_accounts') }}</span>
+        <span class="muted small" style="display:block">{{ t('hr_cat_accounts_rule') }}</span>
       </div>
-      <span class="badge" style="background:var(--bg-surface-hover);color:#8b5cf6;font-weight:600;">Day Shift (09:00–18:00)</span>
+      <span class="badge" style="background:var(--bg-surface-hover);color:#8b5cf6;font-weight:600;">{{ t('hr_cat_accounts_ot') }}</span>
     </div>
   </div>
 </div>
@@ -265,66 +266,66 @@
 <section class="kpis" style="margin-bottom:1.25rem;">
   <div class="kpi ok" style="cursor:pointer;" onclick="location.href='{{ url_for('hr.attendance') }}?filter=present'">
     <b>{{ stats['present'] }}</b>
-    <span>Present / Checked In</span>
+    <span>{{ t('hr_present_checked_in') }}</span>
   </div>
   <div class="kpi bad" style="cursor:pointer;" onclick="location.href='{{ url_for('hr.attendance') }}?filter=notin'">
     <b>{{ stats['absent'] }}</b>
-    <span>Absent / Not Checked In</span>
+    <span>{{ t('hr_absent_not_in') }}</span>
   </div>
   <div class="kpi warn" style="cursor:pointer;" onclick="location.href='{{ url_for('hr.attendance') }}'">
     <b>{{ stats['late'] }}</b>
-    <span>Late Arrivals</span>
+    <span>{{ t('hr_late_arrivals') }}</span>
   </div>
   <div class="kpi" style="cursor:pointer;border-left:3px solid #8b5cf6;" onclick="location.href='{{ url_for('hr.attendance') }}?filter=present'">
     <b style="color:#8b5cf6;">{{ stats.get('half_day', 0) }}</b>
-    <span>Half-Day (HD)</span>
+    <span>{{ t('status_half_day') }} (HD)</span>
   </div>
   <div class="kpi" style="cursor:pointer;" onclick="location.href='{{ url_for('hr.approvals') }}'">
     <b>{{ stats['leave'] }}</b>
-    <span>On Leave</span>
+    <span>{{ t('hr_on_leave') }}</span>
   </div>
   <div class="kpi" style="cursor:pointer;" onclick="location.href='{{ url_for('hr.approvals') }}?tab=od'">
     <b>{{ stats['od'] }}</b>
-    <span>On Duty (OD)</span>
+    <span>{{ t('hr_on_duty') }}</span>
   </div>
   <div class="kpi {% if pending_mp_count %}bad{% endif %}" style="cursor:pointer;" onclick="location.href='{{ url_for('hr.missed_punches') }}'">
     <b>{{ pending_mp_count }}</b>
-    <span>Missed Punches (MP)</span>
+    <span>{{ t('nav_missed_punches') }} (MP)</span>
   </div>
   <div class="kpi" style="background:var(--hero-gradient);color:#fff;border:none;">
     <b style="color:#fff;">{{ stats['working'] }}</b>
-    <span style="color:rgba(255,255,255,0.85);">Currently Working</span>
+    <span style="color:rgba(255,255,255,0.85);">{{ t('hr_currently_working') }}</span>
   </div>
 </section>
 
 <div class="grid2">
   <section class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-      <h3 style="margin:0;">Shift Attendance Breakdown</h3>
-      <a class="btn sm" href="{{ url_for('hr.attendance') }}">Daily Register →</a>
+      <h3 style="margin:0;">{{ t('hr_shift_breakdown') }}</h3>
+      <a class="btn sm" href="{{ url_for('hr.attendance') }}">{{ t('hr_btn_daily_reg') }} →</a>
     </div>
     {% for b in by_shift %}
     <div class="shiftrow" style="margin-bottom:1rem;">
-      <div style="display:flex;justify-content:space-between;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
         <b>{{ b['shift']['name'] }} <span class="muted small">({{ b['shift']['start_time'] }}–{{ b['shift']['end_time'] }})</span></b>
-        <span class="small" style="font-weight:700;color:var(--brand-accent);">{{ b['present'] }}/{{ b['total'] }} Present</span>
+        <span class="small nowrap" style="font-weight:700;color:var(--brand-accent);">{{ b['present'] }}/{{ b['total'] }} {{ t('hr_present_word') }}</span>
       </div>
       <div class="bar" style="height:8px;border-radius:4px;margin:6px 0;"><i style="width: {{ (100 * b['present'] / b['total']) if b['total'] else 0 }}%"></i></div>
-      <div class="small muted">{{ b['present'] }} present · {{ b['absent'] }} not checked in · {{ b['total'] }} scheduled staff</div>
+      <div class="small muted">{{ b['present'] }} {{ t('hr_present_word')|lower }} · {{ b['absent'] }} {{ t('hr_not_checked_in') }} · {{ b['total'] }} {{ t('hr_scheduled_staff') }}</div>
     </div>
     {% endfor %}
   </section>
 
   <section class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-      <h3 style="margin:0;">Live Punch Activity</h3>
+      <h3 style="margin:0;">{{ t('hr_live_punch') }}</h3>
       {% if pending_leave or pending_od %}
       <a href="{{ url_for('hr.approvals') }}" class="pill bad" style="font-size:0.75rem;">
         {{ pending_leave + pending_od }} Pending Approvals
       </a>
       {% endif %}
     </div>
-    <ul class="rows">
+    <ul class="rows cols3">
       {% for r in recent %}
       <li>
         <span>
@@ -332,16 +333,16 @@
           <span class="muted small" style="display:block;">{{ r['emp_code'] }}</span>
         </span>
         <span class="muted">
-          In: <strong>{{ r['check_in']|hm }}</strong>
-          {% if r['check_out'] %} · Out: <strong>{{ r['check_out']|hm }}</strong> · {{ r['work_hours']|hrs }}{% else %} · <span style="color:var(--brand-accent);">Working</span>{% endif %}
+          {{ t('hr_punch_in_lbl') }}: <strong>{{ r['check_in']|hm }}</strong>
+          {% if r['check_out'] %} · {{ t('hr_punch_out_lbl') }}: <strong>{{ r['check_out']|hm }}</strong> · {{ r['work_hours']|hrs }}{% else %} · <span style="color:var(--brand-accent);">{{ t('status_working') }}</span>{% endif %}
         </span>
         <span class="r">
-          {% if r['late'] %}<span class="late">Late</span>{% endif %}
-          {% if r['check_out'] and r['status'] == 'OT' %}<span class="badge" style="background:var(--status-ot-bg);color:var(--status-ot);">OT</span>{% endif %}
+          {% if r['late'] %}<span class="late">{{ t('status_late') }}</span>{% endif %}
+          {% if r['check_out'] and r['status'] == 'OT' %}<span class="badge" style="background:var(--status-ot-bg);color:var(--status-ot);">{{ t('status_ot') }}</span>{% endif %}
         </span>
       </li>
       {% else %}
-      <li class="muted" style="text-align:center;padding:1.5rem 0;">No attendance punches recorded yet today.</li>
+      <li class="muted empty">{{ t('hr_no_punches') }}</li>
       {% endfor %}
     </ul>
   </section>
@@ -351,11 +352,11 @@
 <div class="grid2" style="margin-top:1.25rem">
   <section class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-      <h3 style="margin:0;font-size:1.05rem">Upcoming Weekly Shift Changes</h3>
-      <a class="btn sm" href="{{ url_for('hr.shifts') }}">Manage Rotations &rarr;</a>
+      <h3 style="margin:0;font-size:1.05rem">{{ t('hr_upcoming_shifts') }}</h3>
+      <a class="btn sm" href="{{ url_for('hr.shifts') }}">{{ t('hr_manage_rotations') }} &rarr;</a>
     </div>
     {% if upcoming_schedules %}
-    <ul class="rows">
+    <ul class="rows cols3">
       {% for s in upcoming_schedules %}
       <li>
         <span>
@@ -373,24 +374,24 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="muted" style="text-align:center;padding:1.5rem 0">No upcoming weekly shift schedules active. <a href="{{ url_for('hr.shifts') }}">Assign shifts in bulk &rarr;</a></p>
+    <p class="muted" style="text-align:center;padding:1.5rem 0">{{ t('hr_no_shifts') }} <a href="{{ url_for('hr.shifts') }}">{{ t('hr_assign_shifts') }} &rarr;</a></p>
     {% endif %}
   </section>
 
   <section class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-      <h3 style="margin:0;font-size:1.05rem">Face &amp; Auth Security Exceptions</h3>
-      <a class="btn sm" href="{{ url_for('hr.audit_log') }}">Full Audit &rarr;</a>
+      <h3 style="margin:0;font-size:1.05rem">{{ t('hr_security_exceptions') }}</h3>
+      <a class="btn sm" href="{{ url_for('hr.audit_log') }}">{{ t('hr_full_audit') }} &rarr;</a>
     </div>
     {% if security_exceptions %}
-    <ul class="rows">
+    <ul class="rows cols3">
       {% for ev in security_exceptions %}
       <li>
         <span>
           <b style="font-size:0.85rem">{{ ev['action']|replace('_', ' ') }}</b>
           <span class="muted small" style="display:block">{{ ev['created_at'] }}</span>
         </span>
-        <span class="muted small" style="flex:1;padding:0 8px">
+        <span class="muted small">
           {{ ev['details'] or '' }}
         </span>
         <span class="r">
@@ -402,7 +403,7 @@
     {% else %}
     <div style="text-align:center;padding:1.5rem 0;color:var(--text-muted)">
       <span style="color:#10b981;font-size:1.5rem;display:block">🛡️</span>
-      <span class="small">All biometric punches and logins secure. No security exceptions recorded.</span>
+      <span class="small">{{ t('hr_all_secure') }}</span>
     </div>
     {% endif %}
   </section>

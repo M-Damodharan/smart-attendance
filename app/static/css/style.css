@@ -1733,20 +1733,41 @@ body.login-page .wrap {
 }
 .rows li {
   display: grid;
-  grid-template-columns: 100px 42px 1fr auto;
+  grid-template-columns: minmax(92px, auto) auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem 0.25rem;
   border-bottom: 1px solid var(--border-default);
 }
+.rows li > * {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.rows.cols3 li {
+  grid-template-columns: minmax(140px, 1.15fr) minmax(0, 1.65fr) auto;
+  align-items: center;
+}
+.rows li.empty {
+  display: block;
+  text-align: center;
+  padding: 1.5rem 0;
+}
 .rows li:last-child { border-bottom: 0; }
 .rows li.off { opacity: 0.6; }
 .rows.tall li {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
 }
-.rows .r { text-align: right; }
-.rows .d { font-weight: 600; font-size: 0.92rem; }
+.rows .r {
+  text-align: right;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.rows .d {
+  font-weight: 600;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
 
 .late {
   color: var(--status-hd);
@@ -1756,6 +1777,8 @@ body.login-page .wrap {
   border: 1px solid var(--status-hd-border);
   padding: 1px 6px;
   border-radius: 4px;
+  white-space: nowrap;
+  display: inline-block;
 }
 .tag {
   background: var(--bg-surface);
@@ -1821,6 +1844,7 @@ body.login-page .wrap {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 .b-pending,
 .b-pending-dark {
@@ -1881,6 +1905,8 @@ body.login-page .wrap {
   border-radius: var(--radius-pill);
   margin-left: 0.4rem;
   font-weight: 600;
+  white-space: nowrap;
+  display: inline-block;
 }
 .pill.ok { background: var(--status-p-bg); color: var(--status-p); border: 1px solid var(--status-p-border); }
 .pill.bad { background: var(--status-a-bg); color: var(--status-a); border: 1px solid var(--status-a-border); }
@@ -2446,6 +2472,18 @@ tbody tr:hover td.sticky {
   }
   .two, .grid2 {
     grid-template-columns: 1fr !important;
+  }
+  .rows li {
+    grid-template-columns: minmax(76px, auto) auto minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .rows.cols3 li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.35rem 0.75rem;
+  }
+  .rows.cols3 li > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .hero {
     padding: 1.25rem 1rem;

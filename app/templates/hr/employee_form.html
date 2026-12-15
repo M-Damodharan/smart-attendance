@@ -37,7 +37,7 @@
   {% if emp %}
   <hr style="margin: 1.5rem 0; border: 0; border-top: 1px solid var(--border-default);">
   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-    <form method="post" action="{{ url_for('hr.reset_password', eid=emp['id']) }}" onsubmit="return confirm('Reset password to Welcome@123?')">
+    <form method="post" action="{{ url_for('hr.reset_password', eid=emp['id']) }}" onsubmit="return confirm('Generate a new temporary password for this employee? They will be required to change it on next login.')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn danger">Reset password</button>
     </form>

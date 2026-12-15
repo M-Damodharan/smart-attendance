@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}{{ t('safety_title') }} · SBG{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+
+{% block content %}
+<div class="ph" style="margin-bottom:1.25rem;">
+  <div>
+    <h2 style="margin:0;">🦺 {{ t('safety_title') }}</h2>
+    <div class="muted small" style="margin-top:4px;">{{ t('safety_subtitle') }}</div>
+  </div>
+  {% if g.user['role'] == 'hr' %}
+  <a href="{{ url_for('safety.hr_safety_videos') }}" class="btn sm primary">⚙️ {{ t('safety_admin_title') }}</a>
+  {% endif %}
+</div>
+
+<!-- Mandatory Training Progress Card -->
+<section class="card" style="padding:1.15rem 1.25rem;margin-bottom:1.25rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+    <div>
+      <strong style="font-size:0.98rem;">{{ t('safety_progress_label') }}</strong>
+      <span class="muted small" style="margin-left:8px;">{{ mandatory_done }} / {{ mandatory_total }} {{ t('safety_completed') }}</span>
+    </div>
+    <span class="badge {{ 'b-approved' if progress_pct == 100 else 'b-pending' }}">{{ progress_pct }}%</span>
+  </div>
+  <div class="bar" style="height:10px;border-radius:6px;"><i style="width:{{ progress_pct }}%;"></i></div>
+</section>
+
+<!-- Filter Bar -->
+<section class="card" style="padding:1rem 1.25rem;margin-bottom:1.25rem;">
+  <form method="get" action="{{ url_for('safety.safety_videos_page') }}" class="filters" style="align-items:center;">
+    <label style="display:flex;align-items:center;gap:6px;font-size:0.85rem;font-weight:600;">
+      <span>🌐 {{ t('safety_lang_filter') }}:</span>
+      <select name="lang" onchange="this.form.submit()">
+        <option value="all" {{ 'selected' if filter_lang == 'all' }}>{{ t('safety_all_langs') }}</option>
+        {% for lang in SUPPORTED_LANGUAGES %}
+        <option value="{{ lang['code'] }}" {{ 'selected' if filter_lang == lang['code'] }}>{{ lang['flag'] }} {{ lang['native_name'] }} ({{ lang['name'] }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <select name="category" onchange="this.form.submit()">
+      <option value="">{{ t('safety_all_categories') }}</option>
+      {% for cat in categories %}
+      <option value="{{ cat }}" {{ 'selected' if filter_cat == cat }}>{{ t(category_i18n[cat]) }}</option>
+      {% endfor %}
+    </select>
+    <input type="search" name="q" value="{{ search_q }}" placeholder="{{ t('btn_search') }}..." style="min-width:180px;">
+    <button type="submit" class="btn sm primary">{{ t('btn_filter') }}</button>
+  </form>
+</section>
+
+{% macro render_video_card(v) %}
+<article class="card" id="video-card-{{ v['id'] }}" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:1.15rem;">
+  <div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <span class="badge" style="background:var(--bg-surface-hover);color:var(--brand-accent);border:1px solid var(--border-default);">{{ v['category_label'] }}</span>
+      <span class="badge {{ 'b-approved' if v['completed'] else 'b-pending' }}" id="status-badge-{{ v['id'] }}">
+        {{ '✓ ' + t('safety_completed') if v['completed'] else t('safety_not_completed') }}
+      </span>
+    </div>
+    <h3 style="margin:0 0 6px;font-size:1.02rem;line-height:1.35;">{{ v['title'] }}</h3>
+    <p class="muted small" style="margin:0 0 10px;line-height:1.45;">{{ v['description'] or '' }}</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:0.76rem;" class="muted">
+      <span class="tag">{{ v['language_flag'] }} {{ v['language_native'] }}</span>
+      <span class="tag">⏱ {{ v['duration_minutes'] }} {{ t('safety_min') }}</span>
+      {% if v['subtitle_lang_list'] %}
+      <span class="tag">CC: {{ v['subtitle_lang_list']|join(', ')|upper }}</span>
+      {% endif %}
+      {% if v['is_mandatory'] %}
+      <span class="tag" style="color:var(--status-hd);border-color:var(--status-hd-border);">{{ t('safety_mandatory') }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--border-default);padding-top:10px;">
+    <button type="button" class="btn sm primary"
+      onclick="openSafetyPlayer(this)"
+      data-vid="{{ v['id'] }}"
+      data-title="{{ v['title']|e }}"
+      data-source="{{ v['video_source'] }}"
+      data-url="{{ v['video_url']|e }}"
+      data-embed="{{ v['embed_url']|e }}"
+      data-sub="{{ (v['subtitle_url'] or '')|e }}"
+      data-lang="{{ v['language'] }}"
+      data-download="{{ '1' if v['can_download'] else '0' }}"
+      data-completed="{{ '1' if v['completed'] else '0' }}">
+      ▶ {{ t('safety_watch_now') }}
+    </button>
+    {% if v['can_download'] %}
+    <a href="{{ url_for('safety.download_safety_video', vid=v['id']) }}" class="btn sm" title="{{ t('safety_download_offline') }}">
+      ⬇ {{ t('safety_download_offline') }}
+    </a>
+    {% else %}
+    <span class="muted small" style="font-size:0.74rem;">🔒 {{ t('safety_download_not_allowed') }}</span>
+    {% endif %}
+  </div>
+</article>
+{% endmacro %}
+
+{% if primary_videos %}
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:1rem;margin-bottom:1.5rem;">
+  {% for v in primary_videos %}
+  {{ render_video_card(v) }}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if fallback_videos %}
+<section class="card" style="padding:1rem 1.25rem;margin-bottom:1rem;border-left:4px solid var(--brand-accent);">
+  <div style="font-weight:700;font-size:0.92rem;margin-bottom:4px;">🌐 {{ t('safety_fallback_notice') }}</div>
+  <div class="muted small">{{ t('safety_fallback_sub') }}</div>
+</section>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:1rem;margin-bottom:1.5rem;">
+  {% for v in fallback_videos %}
+  {{ render_video_card(v) }}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if not primary_videos and not fallback_videos %}
+<section class="card" style="text-align:center;padding:2rem;">
+  <p class="muted" style="margin:0;">{{ t('safety_no_videos') }}</p>
+</section>
+{% endif %}
+
+<!-- In-App Safety Video Player Modal -->
+<div id="safety-player-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:99999;align-items:center;justify-content:center;padding:16px;">
+  <div style="background:var(--bg-card);border:1px solid var(--border-default);border-radius:16px;max-width:860px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.45);">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid var(--border-default);gap:10px;flex-shrink:0;">
+      <h3 id="sp-title" style="margin:0;font-size:1.05rem;">Safety Video</h3>
+      <button type="button" class="btn sm" onclick="closeSafetyPlayer()">&times; {{ t('btn_close') }}</button>
+    </div>
+    <div id="safety-player-stage" style="position:relative;width:100%;aspect-ratio:16/9;max-height:62vh;background:#000;flex-shrink:1;"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px;gap:10px;flex-wrap:wrap;background:var(--bg-surface);flex-shrink:0;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn sm" onclick="togglePlayerFullscreen()">⛶ {{ t('safety_fullscreen') }}</button>
+        <a id="sp-download-btn" href="#" class="btn sm" style="display:none;">⬇ {{ t('safety_download_offline') }}</a>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span id="sp-status-msg" class="muted small"></span>
+        <button type="button" class="btn sm primary" id="sp-complete-btn" onclick="markCurrentVideoCompleted()">✓ {{ t('safety_mark_complete') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentSafetyVid = null;
+
+function openSafetyPlayer(btn) {
+  const vid = btn.dataset.vid;
+  const title = btn.dataset.title;
+  const source = btn.dataset.source;
+  const url = btn.dataset.url;
+  const embed = btn.dataset.embed;
+  const sub = btn.dataset.sub;
+  const lang = btn.dataset.lang || 'en';
+  const canDl = btn.dataset.download === '1';
+  const isDone = btn.dataset.completed === '1';
+
+  currentSafetyVid = vid;
+  document.getElementById('sp-title').textContent = title;
+  document.getElementById('sp-status-msg').textContent = '';
+
+  const dlBtn = document.getElementById('sp-download-btn');
+  if (canDl) {
+    dlBtn.href = `/safety-videos/${vid}/download`;
+    dlBtn.style.display = 'inline-flex';
+  } else {
+    dlBtn.style.display = 'none';
+  }
+
+  const compBtn = document.getElementById('sp-complete-btn');
+  compBtn.disabled = isDone;
+  compBtn.textContent = isDone ? ('✓ ' + t('safety_completed')) : ('✓ ' + t('safety_mark_complete'));
+
+  const stage = document.getElementById('safety-player-stage');
+  stage.innerHTML = '';
+
+  if (source === 'youtube' && embed) {
+    const iframe = document.createElement('iframe');
+    iframe.src = embed;
+    iframe.style.cssText = 'width:100%;height:100%;border:0;';
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen';
+    iframe.allowFullscreen = true;
+    stage.appendChild(iframe);
+  } else {
+    const video = document.createElement('video');
+    video.controls = true;
+    video.playsInline = true;
+    video.style.cssText = 'width:100%;height:100%;background:#000;';
+    if (!canDl) {
+      video.setAttribute('controlsList', 'nodownload');
+    }
+    const srcEl = document.createElement('source');
+    srcEl.src = url;
+    srcEl.type = url.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+    video.appendChild(srcEl);
+    if (sub) {
+      const track = document.createElement('track');
+      track.kind = 'subtitles';
+      track.label = t('safety_subtitles') + ' (' + lang.toUpperCase() + ')';
+      track.srclang = lang;
+      track.src = sub;
+      track.default = true;
+      video.appendChild(track);
+    }
+    video.addEventListener('ended', () => markCurrentVideoCompleted());
+    stage.appendChild(video);
+  }
+
+  document.getElementById('safety-player-modal').style.display = 'flex';
+}
+
+function closeSafetyPlayer() {
+  document.getElementById('safety-player-modal').style.display = 'none';
+  document.getElementById('safety-player-stage').innerHTML = '';
+  currentSafetyVid = null;
+}
+
+function togglePlayerFullscreen() {
+  const stage = document.getElementById('safety-player-stage');
+  const target = stage.querySelector('video, iframe') || stage;
+  if (!document.fullscreenElement) {
+    if (target.requestFullscreen) target.requestFullscreen();
+    else if (stage.requestFullscreen) stage.requestFullscreen();
+  } else if (document.exitFullscreen) {
+    document.exitFullscreen();
+  }
+}
+
+async function markCurrentVideoCompleted() {
+  if (!currentSafetyVid) return;
+  const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const videoEl = document.querySelector('#safety-player-stage video');
+  const watched = videoEl ? Math.floor(videoEl.currentTime || 60) : 60;
+  try {
+    const res = await fetch(`/api/safety-videos/${currentSafetyVid}/progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
+      body: JSON.stringify({ watched_seconds: watched, completed: 1 })
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      const badge = document.getElementById(`status-badge-${currentSafetyVid}`);
+      if (badge) {
+        badge.className = 'badge b-approved';
+        badge.textContent = '✓ ' + t('safety_completed');
+      }
+      const compBtn = document.getElementById('sp-complete-btn');
+      compBtn.disabled = true;
+      compBtn.textContent = '✓ ' + t('safety_completed');
+      document.getElementById('sp-status-msg').textContent = data.message || t('msg_video_completed');
+    }
+  } catch (e) {
+    console.error('Failed to save completion:', e);
+  }
+}
+</script>
+{% endblock %}
