@@ -562,14 +562,20 @@ def _seed_safety_videos(con):
             ))
 
     if seeds:
-        con.executemany(
-            """
-            INSERT INTO safety_videos
-            (title, description, category, language, video_source, video_url, subtitle_url, subtitle_languages, download_allowed, duration_minutes, is_mandatory, active)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-            """,
-            seeds,
-        )
+        # Batch multi-row INSERTs (fast on both SQLite and Turso HTTP)
+        chunk_size = 30
+        for i in range(0, len(seeds), chunk_size):
+            chunk = seeds[i:i + chunk_size]
+            placeholders = ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)"] * len(chunk))
+            flat_params = [val for row in chunk for val in row]
+            con.execute(
+                f"""
+                INSERT INTO safety_videos
+                (title, description, category, language, video_source, video_url, subtitle_url, subtitle_languages, download_allowed, duration_minutes, is_mandatory, active)
+                VALUES {placeholders}
+                """,
+                flat_params,
+            )
 
 
 def _seed_categories(con):
@@ -644,11 +650,12 @@ def init_db(app):
         if (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) and not os.environ.get("FORCE_DB_INIT"):
             try:
                 tbls = {r[0] for r in con.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('employees','user_permissions','user_preferences','password_reset_tokens')"
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('employees','user_permissions','user_preferences','password_reset_tokens','safety_videos','safety_video_completions')"
                 ).fetchall()}
-                if len(tbls) == 4:
+                if len(tbls) == 6:
                     emp_cols = {c[1] for c in con.execute("PRAGMA table_info(employees)").fetchall()}
-                    if "totp_secret" in emp_cols and "session_version" in emp_cols:
+                    pref_cols = {c[1] for c in con.execute("PRAGMA table_info(user_preferences)").fetchall()}
+                    if "totp_secret" in emp_cols and "session_version" in emp_cols and "language" in pref_cols:
                         con.close()
                         return
             except Exception:

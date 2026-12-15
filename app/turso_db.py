@@ -247,6 +247,10 @@ class TursoConnection:
         for stmt in statements:
             self.execute(stmt)
 
+    def executemany(self, sql: str, seq_of_params):
+        for params in seq_of_params:
+            self.execute(sql, params)
+
     def commit(self):
         """Turso HTTP executes each pipeline as an atomic transaction."""
         pass
