@@ -845,9 +845,10 @@ def verify_face_for_employee(db, emp_id: int, live_input, threshold=FACE_MATCH_T
             "message": f"Face Matched – Attendance Successful ({sim * 100:.1f}% match)."
         }
 
-    # Check if face belongs to ANOTHER employee in the company
-    other_match, other_sim = find_matching_employee(db, live_candidates, exclude_emp_id=emp_id, threshold=eff_threshold)
-    if other_match:
+    # Check if face belongs to ANOTHER employee in the company (strict high-confidence threshold)
+    other_thresh = max(eff_threshold, DUPLICATE_FACE_THRESHOLD)
+    other_match, other_sim = find_matching_employee(db, live_candidates, exclude_emp_id=emp_id, threshold=other_thresh)
+    if other_match and other_sim > sim + 0.05:
         audit(
             "FACE_ACCOUNT_MISMATCH",
             "employee",
