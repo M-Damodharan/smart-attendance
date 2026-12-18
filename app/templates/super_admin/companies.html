@@ -1,0 +1,87 @@
+{% extends "super_admin/layout.html" %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Companies &amp; Subscriptions</h2>
+    <span class="muted small">Activate, suspend, deactivate, extend expiry dates, and register customer companies</span>
+  </div>
+</div>
+
+<section class="card">
+  <form method="get" style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center;">
+    <input name="q" value="{{ q }}" placeholder="Search by name, Company ID, or email" style="max-width:300px;flex:1;">
+    <select name="status" style="max-width:190px;">
+      <option value="">All Statuses</option>
+      {% for st in ('active','trial','expired','pending_payment','suspended','deactivated') %}
+        <option value="{{ st }}" {% if status_filter==st %}selected{% endif %}>{{ st|upper }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn primary sm">Filter</button>
+  </form>
+</section>
+
+<section class="card">
+  <h3 style="margin-top:0;">Register New Company</h3>
+  <form method="post" action="{{ url_for('super_admin.create_company') }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.75rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="company_name" placeholder="Company Name *" required>
+    <input type="email" name="company_email" placeholder="Company Email *" required>
+    <input name="phone" placeholder="Phone *" required>
+    <input name="address" placeholder="Address *" required>
+    <input name="admin_name" placeholder="Admin Name *" required>
+    <input type="number" name="employee_count" value="25" min="1" required>
+    <input type="password" name="password" placeholder="Admin Password *" required>
+    <select name="plan_id">
+      {% for p in plans %}<option value="{{ p['id'] }}">{{ p['name'] }}</option>{% endfor %}
+    </select>
+    <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;">
+      <input type="checkbox" name="activate_immediately" value="1" checked> Activate 1 Year Now
+    </label>
+    <button type="submit" class="btn primary">Create Company</button>
+  </form>
+</section>
+
+<section class="card tablewrap">
+  <table>
+    <thead><tr><th>ID</th><th>Company</th><th>Plan</th><th>Employees</th><th>Status</th><th>Expiry</th><th>Actions</th></tr></thead>
+    <tbody>
+      {% for c in companies %}
+      <tr>
+        <td><code>{{ c['company_code'] }}</code></td>
+        <td><strong>{{ c['name'] }}</strong><br><small class="muted">{{ c['email'] }}</small></td>
+        <td>{{ c['plan_name'] or '-' }}</td>
+        <td>{{ c['emp_count'] }}</td>
+        <td><span class="chip">{{ c['status']|upper }}</span></td>
+        <td>{{ c['expiry_date'] or '-' }}</td>
+        <td style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+          <form method="post" action="{{ url_for('super_admin.update_company_status', cid=c['id']) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="status" value="active">
+            <button class="btn primary sm" type="submit">Activate</button>
+          </form>
+          <form method="post" action="{{ url_for('super_admin.update_company_status', cid=c['id']) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="status" value="suspended">
+            <button class="btn sm" type="submit">Suspend</button>
+          </form>
+          <form method="post" action="{{ url_for('super_admin.update_company_status', cid=c['id']) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="status" value="deactivated">
+            <button class="btn danger sm" type="submit">Deactivate</button>
+          </form>
+          <form method="post" action="{{ url_for('super_admin.extend_subscription', cid=c['id']) }}" style="display:inline-flex;gap:0.25rem;align-items:center;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="number" name="days" value="365" min="1" style="width:74px;padding:0.25rem 0.4rem;">
+            <button class="btn sm" type="submit">+Days</button>
+          </form>
+          <form method="post" action="{{ url_for('super_admin.send_company_reminder', cid=c['id']) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm" type="submit">Remind</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

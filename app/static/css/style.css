@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Sri Balaji Gears Smart Attendance — Premium 3D Enterprise Design System
-   Industrial High-Tech Aesthetics · Layered 3D Surfaces · Tactile Interactions
+   Smart Attendance SaaS — Unified Enterprise Design System
+   Master Navy-Blue & Light Mode Design Tokens · Responsive · Accessible
    ========================================================================== */
 
 :root,
@@ -5402,3 +5402,195 @@ img, svg, canvas, video {
 
 
 
+
+/* ==========================================================================
+   SaaS UI/UX Polish Layer — Clean Elevation, Consistent Light/Dark & Mobile
+   ========================================================================== */
+.card-3d-scene,
+.card-3d-flipper {
+  perspective: none !important;
+}
+
+.login-card.outcrowd-glass-card {
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.14) !important;
+  border-radius: 18px !important;
+}
+
+.ai-hero-robot-wrap,
+.ai-hero-robot-wrap img {
+  animation: none !important;
+  transform: none !important;
+}
+
+.card {
+  border-radius: 14px;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.card:hover {
+  transform: none !important;
+}
+
+.btn {
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:hover {
+  transform: none !important;
+}
+
+.saas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+}
+
+.saas-search-input {
+  min-width: 220px;
+  flex: 1;
+  max-width: 360px;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+  color: var(--text-main);
+  font-size: 0.9rem;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 12px;
+}
+
+.tbl th {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tbl td {
+  vertical-align: middle;
+}
+
+@media (max-width: 768px) {
+  .saas-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .saas-search-input {
+    max-width: 100%;
+  }
+  .grid-2, .grid-3, .grid-4 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Unified SaaS Grid, Form Controls & Utility Classes (Public + Super Admin + App) */
+.container { width: 100%; max-width: 100%; margin: 0 auto; padding: 0; }
+.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
+.stat-val { font-size: 1.65rem; font-weight: 800; margin-top: 0.25rem; color: var(--text-main); }
+.stat-lbl { font-size: 0.82rem; color: var(--text-muted); font-weight: 600; }
+.form-group { margin-bottom: 1rem; }
+.form-group label { display: block; font-weight: 600; font-size: 0.86rem; margin-bottom: 0.35rem; color: var(--text-main); }
+.form-control { width: 100%; padding: 0.58rem 0.85rem; border-radius: 10px; border: 1px solid var(--border-default); background: var(--bg-page); color: var(--text-main); font-size: 0.94rem; font-family: inherit; }
+.btn-primary { background: var(--brand-primary); color: #fff !important; border: none; }
+.btn-accent, .btn-ok { background: #059669; color: #fff !important; border: none; }
+.btn-danger { background: #dc2626; color: #fff !important; border: none; }
+.btn-sm { padding: 0.38rem 0.72rem; font-size: 0.8rem; }
+
+/* ==========================================================================
+   Master Design Reference Standardization (All Portals & Pages)
+   ========================================================================== */
+[data-theme="dark"] .card {
+  background: var(--bg-card);
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] .card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+.btn.primary,
+.btn-primary {
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(56, 189, 248, 0.4) !important;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.28) !important;
+}
+
+.btn.primary:hover,
+.btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn.ok,
+.btn-ok {
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+}
+
+.btn.danger,
+.btn-danger {
+  background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+select,
+textarea {
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-page);
+  color: var(--text-main);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+}
+
+table thead th {
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-default);
+}
+
+table tbody tr:hover {
+  background: rgba(56, 189, 248, 0.05);
+}
+
+.nav a.on {
+  color: var(--brand-cyan) !important;
+  border-bottom-color: var(--brand-cyan) !important;
+}

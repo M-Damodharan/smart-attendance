@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 from .auth import hr_required
 from .db import get_db
+from .tenant import current_company_id
 from .face_engine import register_face_for_employee, reset_face_for_employee
 from .maintenance import safe_clean_cache, get_cache_status
 from .permissions import (
@@ -33,14 +34,18 @@ bp = Blueprint("hr", __name__, url_prefix="/hr")
 
 
 def _employees(only_active=True, shift_id=None, dept=None, category_id=None, include_hr=False):
+    cid = current_company_id()
     q = ("SELECT e.*, s.name shift_name, c.name category_name, c.work_hours category_work_hours, c.code category_code FROM employees e "
          "LEFT JOIN shifts s ON s.id=e.shift_id "
          "LEFT JOIN employee_categories c ON c.id=e.category_id ")
     if not include_hr:
-        q += "WHERE e.role='employee' AND (c.code IS NULL OR c.code!='ADMIN')"
+        q += "WHERE e.role IN ('staff', 'employee', 'contract_labour') AND (c.code IS NULL OR c.code!='ADMIN')"
     else:
-        q += "WHERE e.role IN ('employee', 'hr')"
+        q += "WHERE e.role IN ('company_admin', 'hr', 'staff', 'employee', 'contract_labour')"
     args = []
+    if cid is not None:
+        q += " AND e.company_id=?"
+        args.append(cid)
     if only_active:
         q += " AND e.active=1"
     if shift_id:
@@ -62,10 +67,11 @@ def _employees(only_active=True, shift_id=None, dept=None, category_id=None, inc
 @permission_required("hr_dashboard", "view")
 def dashboard():
     db, t = get_db(), today()
+    cid = current_company_id()
     check_and_sync_missed_punches(db)
     emps = _employees()
     reg = build_register(emps, t, t)
-    shifts = db.execute("SELECT * FROM shifts WHERE active=1 ORDER BY id").fetchall()
+    shifts = db.execute("SELECT * FROM shifts WHERE company_id=? AND active=1 ORDER BY id", (cid,)).fetchall()
     stats = {"present": 0, "absent": 0, "late": 0, "leave": 0, "od": 0, "working": 0, "half_day": 0}
     by_shift = {s["id"]: {"shift": s, "present": 0, "absent": 0, "total": 0} for s in shifts}
     for e in emps:
@@ -186,15 +192,18 @@ def employees():
     from .permissions import is_admin_user
     from .auth import clear_user_cache
     db = get_db()
+    cid = current_company_id()
     rows = db.execute(
         "SELECT e.*, s.name shift_name, o.name office_name, c.name category_name FROM employees e "
         "LEFT JOIN shifts s ON s.id=e.shift_id LEFT JOIN offices o ON o.id=e.office_id "
-        "LEFT JOIN employee_categories c ON c.id=e.category_id ORDER BY e.role DESC, e.emp_code"
+        "LEFT JOIN employee_categories c ON c.id=e.category_id "
+        "WHERE e.company_id=? ORDER BY e.role DESC, e.emp_code",
+        (cid,),
     ).fetchall()
     healed = False
     for r in rows:
         if not r["active"] and is_admin_user(r):
-            db.execute("UPDATE employees SET active=1, block_reason=NULL, blocked_at=NULL WHERE id=?", (r["id"],))
+            db.execute("UPDATE employees SET active=1, block_reason=NULL, blocked_at=NULL WHERE id=? AND company_id=?", (r["id"], cid))
             clear_user_cache(r["id"])
             healed = True
     if healed:
@@ -202,7 +211,9 @@ def employees():
         rows = db.execute(
             "SELECT e.*, s.name shift_name, o.name office_name, c.name category_name FROM employees e "
             "LEFT JOIN shifts s ON s.id=e.shift_id LEFT JOIN offices o ON o.id=e.office_id "
-            "LEFT JOIN employee_categories c ON c.id=e.category_id ORDER BY e.role DESC, e.emp_code"
+            "LEFT JOIN employee_categories c ON c.id=e.category_id "
+            "WHERE e.company_id=? ORDER BY e.role DESC, e.emp_code",
+            (cid,),
         ).fetchall()
     return render_template("hr/employees.html", rows=rows)
 
@@ -219,68 +230,72 @@ def employee_form(eid=None):
     if not has_permission(g.user, "hr_employees", action_needed):
         abort(403, description=f"Access Denied: You do not have '{action_needed.capitalize()}' permission for Employee Directory.")
     db = get_db()
-    emp = db.execute("SELECT * FROM employees WHERE id=?", (eid,)).fetchone() if eid else None
+    cid = current_company_id()
+    emp = db.execute("SELECT * FROM employees WHERE id=? AND company_id=?", (eid, cid)).fetchone() if eid else None
     if eid and not emp:
         abort(404)
     if request.method == "POST":
         f = request.form
         code = f.get("emp_code", "").strip().upper()
         name = f.get("name", "").strip()
-        role = f.get("role", "employee")
+        role = (f.get("role", "employee") or "employee").strip().lower()
         dept = f.get("department", "").strip()
         category_id = f.get("category_id", type=int)
         if not category_id:
             # Smart category fallback based on department or role
             if "account" in dept.lower() or "finance" in dept.lower():
-                crow = db.execute("SELECT id FROM employee_categories WHERE code='ACCOUNTS_FINANCE'").fetchone()
-            elif "contract" in dept.lower() or "labour" in dept.lower():
-                crow = db.execute("SELECT id FROM employee_categories WHERE code='CONTRACT'").fetchone()
-            elif role == "hr" or "staff" in dept.lower() or "admin" in dept.lower():
-                crow = db.execute("SELECT id FROM employee_categories WHERE code='STAFF'").fetchone()
+                crow = db.execute("SELECT id FROM employee_categories WHERE company_id=? AND code='ACCOUNTS_FINANCE'", (cid,)).fetchone()
+            elif "contract" in dept.lower() or "labour" in dept.lower() or role == "contract_labour":
+                crow = db.execute("SELECT id FROM employee_categories WHERE company_id=? AND code='CONTRACT'", (cid,)).fetchone()
+            elif role in ("hr", "company_admin", "staff") or "staff" in dept.lower() or "admin" in dept.lower():
+                crow = db.execute("SELECT id FROM employee_categories WHERE company_id=? AND code='STAFF'", (cid,)).fetchone()
             else:
-                crow = db.execute("SELECT id FROM employee_categories WHERE code='EMPLOYEES'").fetchone()
-            category_id = crow[0] if crow else 1
+                crow = db.execute("SELECT id FROM employee_categories WHERE company_id=? AND code='EMPLOYEES'", (cid,)).fetchone()
+            category_id = crow[0] if crow else None
 
-        cat_row = db.execute("SELECT code FROM employee_categories WHERE id=?", (category_id,)).fetchone()
+        cat_row = db.execute("SELECT code FROM employee_categories WHERE id=? AND company_id=?", (category_id, cid)).fetchone() if category_id else None
         cat_code = cat_row["code"] if cat_row else ""
 
         shift_id = f.get("shift_id", type=int)
-        if not shift_id or (shift_id == 1 and (cat_code == "ACCOUNTS_FINANCE" or "account" in dept.lower())):
-            # Smart shift default based on department and category
+        if not shift_id:
             if cat_code == "ACCOUNTS_FINANCE" or "account" in dept.lower() or "finance" in dept.lower():
-                srow = db.execute("SELECT id FROM shifts WHERE (name LIKE '%Accounts%' OR name LIKE '%Finance%') AND active=1 ORDER BY id LIMIT 1").fetchone()
+                srow = db.execute("SELECT id FROM shifts WHERE company_id=? AND (name LIKE '%Accounts%' OR name LIKE '%Finance%') AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
                 if not srow:
-                    srow = db.execute("SELECT id FROM shifts WHERE name LIKE '%General%' AND active=1 ORDER BY id LIMIT 1").fetchone()
-            elif cat_code == "STAFF" or "staff" in dept.lower() or role == "hr":
-                srow = db.execute("SELECT id FROM shifts WHERE (name LIKE '%Staff%' OR name LIKE '%General%') AND active=1 ORDER BY id LIMIT 1").fetchone()
+                    srow = db.execute("SELECT id FROM shifts WHERE company_id=? AND name LIKE '%General%' AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
+            elif cat_code == "STAFF" or "staff" in dept.lower() or role in ("hr", "company_admin", "staff"):
+                srow = db.execute("SELECT id FROM shifts WHERE company_id=? AND (name LIKE '%Staff%' OR name LIKE '%General%') AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
             else:
-                srow = db.execute("SELECT id FROM shifts WHERE name LIKE '%Shift 1%' AND active=1 ORDER BY id LIMIT 1").fetchone()
-            shift_id = srow[0] if srow and srow[0] else 1
+                srow = db.execute("SELECT id FROM shifts WHERE company_id=? AND name LIKE '%Shift 1%' AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
+            if not srow:
+                srow = db.execute("SELECT id FROM shifts WHERE company_id=? AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
+            shift_id = srow[0] if srow and srow[0] else None
 
         office_id = f.get("office_id", type=int)
         if not office_id:
-            # Smart department location point default
             if cat_code == "ACCOUNTS_FINANCE" or "account" in dept.lower() or "finance" in dept.lower():
-                orow = db.execute("SELECT id FROM offices WHERE department='Accounts & Finance' AND active=1 ORDER BY id LIMIT 1").fetchone()
+                orow = db.execute("SELECT id FROM offices WHERE company_id=? AND department='Accounts & Finance' AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
             elif cat_code == "CONTRACT" or "contract" in dept.lower():
-                orow = db.execute("SELECT id FROM offices WHERE department='Contract Operations' AND active=1 ORDER BY id LIMIT 1").fetchone()
-            elif cat_code == "STAFF" or "staff" in dept.lower() or role == "hr":
-                orow = db.execute("SELECT id FROM offices WHERE department='Staff' AND active=1 ORDER BY id LIMIT 1").fetchone()
+                orow = db.execute("SELECT id FROM offices WHERE company_id=? AND department='Contract Operations' AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
+            elif cat_code == "STAFF" or "staff" in dept.lower() or role in ("hr", "company_admin", "staff"):
+                orow = db.execute("SELECT id FROM offices WHERE company_id=? AND department='Staff' AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
             else:
-                orow = db.execute("SELECT id FROM offices WHERE department='Production' AND active=1 ORDER BY id LIMIT 1").fetchone()
+                orow = db.execute("SELECT id FROM offices WHERE company_id=? AND department='Production' AND active=1 ORDER BY id LIMIT 1", (cid,)).fetchone()
             if orow:
                 office_id = orow[0]
-            elif not office_id:
-                orow = db.execute("SELECT MIN(id) FROM offices WHERE active=1").fetchone()
+            else:
+                orow = db.execute("SELECT MIN(id) FROM offices WHERE company_id=? AND active=1", (cid,)).fetchone()
                 office_id = orow[0] if orow and orow[0] else None
 
-        if not code or not name or role not in ("employee", "hr"):
-            flash("Employee code and name are required.", "err")
+        allowed_roles = ("company_admin", "hr", "staff", "employee", "contract_labour")
+        if not code or not name or role not in allowed_roles:
+            flash("Employee code, name, and valid role are required.", "err")
+        elif role == "company_admin" and g.user.get("role") != "company_admin" and not is_admin_user(g.user):
+            flash("Only Company Admin can assign Company Admin role.", "err")
         else:
             from .permissions import is_admin_user
             new_active = 1 if f.get("active") else 0
             if emp and new_active == 0:
-                is_last_hr = (emp["role"] == "hr" and db.execute("SELECT COUNT(*) FROM employees WHERE role='hr' AND active=1 AND id<>?", (emp["id"],)).fetchone()[0] == 0)
+                is_last_hr = (emp["role"] in ("hr", "company_admin") and db.execute("SELECT COUNT(*) FROM employees WHERE company_id=? AND role IN ('hr','company_admin') AND active=1 AND id<>?", (cid, emp["id"])).fetchone()[0] == 0)
                 if emp["id"] == g.user["id"] or is_admin_user(emp) or is_last_hr:
                     new_active = 1
                     flash("System Administrator / active HR account cannot be deactivated.", "info")
@@ -290,9 +305,9 @@ def employee_form(eid=None):
             try:
                 if emp:
                     db.execute("UPDATE employees SET emp_code=?, name=?, email=?, phone=?, department=?, designation=?, "
-                               "role=?, shift_id=?, office_id=?, category_id=?, joined_on=?, active=? WHERE id=?", (*vals, emp["id"]))
+                               "role=?, shift_id=?, office_id=?, category_id=?, joined_on=?, active=? WHERE id=? AND company_id=?", (*vals, emp["id"], cid))
                     if new_active == 1:
-                        db.execute("UPDATE employees SET block_reason=NULL, blocked_at=NULL WHERE id=?", (emp["id"],))
+                        db.execute("UPDATE employees SET block_reason=NULL, blocked_at=NULL WHERE id=? AND company_id=?", (emp["id"], cid))
                     from .auth import clear_user_cache
                     clear_user_cache(emp["id"])
                     audit("EMPLOYEE_UPDATE", "employee", emp["id"], f"{code} {name} (cat={category_id})")
@@ -300,10 +315,10 @@ def employee_form(eid=None):
                 else:
                     pw = f.get("password") or "Welcome@123"
                     cur = db.execute(
-                        "INSERT INTO employees (emp_code, name, email, phone, department, designation, role, shift_id, "
+                        "INSERT INTO employees (company_id, emp_code, name, email, phone, department, designation, role, shift_id, "
                         "office_id, category_id, joined_on, active, password_hash, must_change_pw) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (*vals, generate_password_hash(pw), 1))
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (cid, *vals, generate_password_hash(pw), 1))
                     audit("EMPLOYEE_CREATE", "employee", cur.lastrowid, f"{code} {name} (cat={category_id})")
                     flash(f"Employee created. Temporary password: {pw}", "ok")
                 db.commit()
@@ -317,14 +332,14 @@ def employee_form(eid=None):
                 flash(f"Employee code '{code}' already exists.", "err")
             except Exception as e:
                 flash(f"Error saving employee: {e}", "err")
-    shifts = db.execute("SELECT * FROM shifts WHERE active=1").fetchall()
-    offices = db.execute("SELECT * FROM offices WHERE active=1").fetchall()
-    categories = db.execute("SELECT * FROM employee_categories WHERE active=1 ORDER BY id").fetchall()
+    shifts = db.execute("SELECT * FROM shifts WHERE company_id=? AND active=1", (cid,)).fetchall()
+    offices = db.execute("SELECT * FROM offices WHERE company_id=? AND active=1", (cid,)).fetchall()
+    categories = db.execute("SELECT * FROM employee_categories WHERE company_id=? AND active=1 ORDER BY id", (cid,)).fetchall()
     schedules = []
     if emp:
         schedules = db.execute(
             "SELECT w.*, s.name shift_name FROM weekly_shift_schedules w JOIN shifts s ON s.id=w.shift_id "
-            "WHERE w.emp_id=? ORDER BY w.start_date DESC LIMIT 10", (emp["id"],)
+            "WHERE w.emp_id=? AND w.company_id=? ORDER BY w.start_date DESC LIMIT 10", (emp["id"], cid)
         ).fetchall()
     return render_template("hr/employee_form.html", emp=emp, shifts=shifts, offices=offices, categories=categories, schedules=schedules)
 
@@ -335,7 +350,8 @@ def employee_form(eid=None):
 def reset_password(eid):
     from .auth import clear_user_cache
     db = get_db()
-    emp = db.execute("SELECT * FROM employees WHERE id=?", (eid,)).fetchone() or abort(404)
+    cid = current_company_id()
+    emp = db.execute("SELECT * FROM employees WHERE id=? AND company_id=?", (eid, cid)).fetchone() or abort(404)
     pw = "Welcome@123"
     db.execute(
         "UPDATE employees SET password_hash=?, must_change_pw=1, session_version=COALESCE(session_version, 1) + 1 WHERE id=?",
@@ -690,6 +706,7 @@ def corrections():
     if not has_permission(g.user, "hr_corrections", act):
         abort(403, description=f"Access Denied: You do not have '{act.capitalize()}' permission for Attendance Corrections.")
     db = get_db()
+    cid = current_company_id()
     if request.method == "POST":
         f = request.form
         try:
@@ -1010,7 +1027,7 @@ def download_report():
         orientation = "landscape" if rep_type in ("attendance", "salary", "monthly_summary") else "portrait"
 
     metadata = [
-        {"label": "Organization", "value": "Sri Balaji Gears (SBG)"},
+        {"label": "Organization", "value": "Smart Attendance"},
         {"label": "Generated By", "value": f"{g.user['name']} ({g.user['emp_code']})"},
     ]
     if dept:
@@ -1041,9 +1058,9 @@ def download_report():
     else:
         abort(400, description=f"Unsupported report type: {rep_type}")
 
-    logo_path = os.path.join(current_app.root_path, "static", "img", "sbg_logo.png")
+    logo_path = os.path.join(current_app.root_path, "static", "img", "logo.png")
     timestamp_slug = now().strftime("%Y%m%d_%H%M")
-    filename_base = f"sbg_{rep_type}_{month or from_date}_{timestamp_slug}"
+    filename_base = f"smart_attendance_{rep_type}_{month or from_date}_{timestamp_slug}"
 
     if fmt == "pdf":
         buf = build_pdf_document(
@@ -1139,7 +1156,7 @@ def preview_report():
             month = t.strftime("%Y-%m")
 
     metadata = [
-        {"label": "Organization", "value": "Sri Balaji Gears (SBG)"},
+        {"label": "Organization", "value": "Smart Attendance"},
         {"label": "Report Module", "value": rep_type.replace('_', ' ').title()},
     ]
     if dept:
@@ -1213,7 +1230,7 @@ def print_report():
             month = t.strftime("%Y-%m")
 
     metadata = [
-        {"label": "Organization", "value": "Sri Balaji Gears (SBG)"},
+        {"label": "Organization", "value": "Smart Attendance"},
         {"label": "Printed By", "value": f"{g.user['name']} ({g.user['emp_code']})"},
         {"label": "Generated At", "value": now().strftime("%d %b %Y, %I:%M %p")},
     ]
@@ -1288,7 +1305,7 @@ def export_employee(eid):
             {"label": "Department", "value": dept_name},
             {"label": "Period", "value": start.strftime("%B %Y")},
         ]
-        logo_path = os.path.join(current_app.root_path, "static", "img", "sbg_logo.png")
+        logo_path = os.path.join(current_app.root_path, "static", "img", "logo.png")
         if fmt == "pdf":
             buf = build_pdf_document(
                 title=f"Employee Monthly Attendance ({emp['emp_code']} - {start.strftime('%B %Y')})",
@@ -1342,6 +1359,7 @@ def settings():
     if not has_permission(g.user, "hr_settings", action_type):
         abort(403, description=f"Access Denied: You do not have '{action_type.capitalize()}' permission for System Settings.")
     db = get_db()
+    cid = current_company_id()
     if request.method == "POST":
         f, act = request.form, request.form.get("action")
         try:
@@ -1380,13 +1398,13 @@ def settings():
 
                 vals = (name, dept, lat_val, lng_val, radius, 1 if f.get("active") else 0)
                 if oid:
-                    db.execute("UPDATE offices SET name=?, department=?, lat=?, lng=?, radius_m=?, active=? WHERE id=?", (*vals, oid))
+                    db.execute("UPDATE offices SET name=?, department=?, lat=?, lng=?, radius_m=?, active=? WHERE id=? AND company_id=?", (*vals, oid, cid))
                 else:
-                    oid = db.execute("INSERT INTO offices (name, department, lat, lng, radius_m, active) VALUES (?,?,?,?,?,?)", vals).lastrowid
+                    oid = db.execute("INSERT INTO offices (company_id, name, department, lat, lng, radius_m, active) VALUES (?,?,?,?,?,?,?)", (cid, *vals)).lastrowid
 
                 apply_all = str(f.get("apply_to_all", "")).strip() in ("1", "true", "on")
                 if apply_all:
-                    db.execute("UPDATE offices SET lat=?, lng=?, radius_m=? WHERE active=1", (lat_val, lng_val, radius))
+                    db.execute("UPDATE offices SET lat=?, lng=?, radius_m=? WHERE company_id=? AND active=1", (lat_val, lng_val, radius, cid))
                     audit("OFFICE_LOCATION_ALL_SET", "offices", 0, f"Campus Sync from {vals[0]}: {lat_val:.6f},{lng_val:.6f} r={radius}m")
                 else:
                     audit("OFFICE_SAVE", "office", oid, f"{vals[0]} dept={dept} {vals[2]:.6f},{vals[3]:.6f} r={vals[4]}m")
@@ -1413,8 +1431,8 @@ def settings():
                 radius = max(1, int(f.get("radius_m") or 5))
 
                 if target_id == "all" or not target_id:
-                    # Update all active department offices in 1 click
-                    db.execute("UPDATE offices SET lat=?, lng=?, radius_m=? WHERE active=1", (pt[0], pt[1], radius))
+                    # Update all active department offices in 1 click for this company
+                    db.execute("UPDATE offices SET lat=?, lng=?, radius_m=? WHERE company_id=? AND active=1", (pt[0], pt[1], radius, cid))
                     audit("OFFICE_LOCATION_ALL_SET", "offices", 0, f"{pt[0]:.6f},{pt[1]:.6f} r={radius}m")
                     db.commit()
                     clear_shared_cache()
@@ -1557,25 +1575,25 @@ def settings():
             flash(f"Unable to save settings: {e}", "err")
         return redirect(url_for("hr.settings"))
     sys_settings = {r["key"]: r["value"] for r in db.execute("SELECT key, value FROM system_settings").fetchall()}
-    categories = db.execute("SELECT * FROM employee_categories ORDER BY id").fetchall()
+    categories = db.execute("SELECT * FROM employee_categories WHERE company_id=? ORDER BY id", (cid,)).fetchall()
     weekly_schedules = db.execute(
         "SELECT w.*, e.name emp_name, e.emp_code, s.name shift_name FROM weekly_shift_schedules w "
         "JOIN employees e ON e.id=w.emp_id JOIN shifts s ON s.id=w.shift_id "
-        "ORDER BY w.start_date DESC LIMIT 50"
+        "WHERE w.company_id=? ORDER BY w.start_date DESC LIMIT 50", (cid,)
     ).fetchall()
-    all_employees = db.execute("SELECT id, emp_code, name FROM employees WHERE active=1 AND role='employee' ORDER BY emp_code").fetchall()
+    all_employees = db.execute("SELECT id, emp_code, name FROM employees WHERE company_id=? AND active=1 AND role IN ('staff','employee','contract_labour') ORDER BY emp_code", (cid,)).fetchall()
     maintenance_result = session.pop("maintenance_result", None)
     cache_status = get_cache_status()
     from app.backup_manager import list_backups
     backups_list = list_backups()
     return render_template("hr/settings.html",
-                           offices=db.execute("SELECT * FROM offices").fetchall(),
-                           shifts=db.execute("SELECT * FROM shifts").fetchall(),
+                           offices=db.execute("SELECT * FROM offices WHERE company_id=?", (cid,)).fetchall(),
+                           shifts=db.execute("SELECT * FROM shifts WHERE company_id=?", (cid,)).fetchall(),
                            categories=categories,
                            weekly_schedules=weekly_schedules,
                            all_employees=all_employees,
-                           holidays=db.execute("SELECT * FROM holidays ORDER BY date").fetchall(),
-                           ltypes=db.execute("SELECT * FROM leave_types").fetchall(),
+                           holidays=db.execute("SELECT * FROM holidays WHERE company_id=? ORDER BY date", (cid,)).fetchall(),
+                           ltypes=db.execute("SELECT * FROM leave_types WHERE company_id=?", (cid,)).fetchall(),
                            sys_settings=sys_settings,
                            cache_status=cache_status,
                            maintenance_result=maintenance_result,
@@ -1609,7 +1627,7 @@ def download_backup_zip():
         zip_bytes = build_backup_zip_bytes()
         if not zip_bytes or len(zip_bytes) < 30:
             raise ValueError("Generated backup archive is empty.")
-        filename = f"SBG_Attendance_Backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        filename = f"SmartAttendance_Backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
         return send_file(
             io.BytesIO(zip_bytes),
             mimetype="application/zip",
@@ -1622,7 +1640,7 @@ def download_backup_zip():
             from app.backup_manager import build_fallback_db_zip_bytes
             fb_bytes = build_fallback_db_zip_bytes()
             if fb_bytes and len(fb_bytes) >= 30:
-                filename = f"SBG_Attendance_Backup_Fallback_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+                filename = f"SmartAttendance_Backup_Fallback_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
                 return send_file(
                     io.BytesIO(fb_bytes),
                     mimetype="application/zip",
@@ -1651,7 +1669,6 @@ def download_database_sqlite():
         candidate_dbs = [
             os.path.join(LATEST_BACKUP_DIR, "attendance.db"),
             get_configured_db_path(),
-            os.path.join(BASE_DIR, "app", "seed_data", "attendance.db")
         ]
         target_db = None
         for candidate in candidate_dbs:
@@ -1663,7 +1680,7 @@ def download_database_sqlite():
             flash("Database file not available for download on server disk.", "err")
             return redirect(url_for("hr.settings") + "#backups")
 
-        filename = f"SBG_attendance_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
+        filename = f"smart_attendance_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
         return send_file(
             target_db,
             as_attachment=True,
@@ -2541,7 +2558,7 @@ def sunday_working_export():
         ])
 
     buf.seek(0)
-    filename = f"sbg_sunday_working_{req_date or 'all'}.csv"
+    filename = f"smart_attendance_sunday_working_{req_date or 'all'}.csv"
     return send_file(
         io.BytesIO(buf.getvalue().encode("utf-8")),
         mimetype="text/csv",
@@ -2732,6 +2749,7 @@ def payroll_setup():
     if not has_permission(g.user, "hr_payroll_setup", action_type):
         abort(403, description=f"Access Denied: You do not have '{action_type.capitalize()}' permission for Payroll Setup.")
     db = get_db()
+    cid = current_company_id()
     if request.method == "POST":
         emp_ids = request.form.getlist("emp_id")
         for eid_str in emp_ids:
@@ -3087,7 +3105,7 @@ def payroll_export():
     db.commit()
 
     buf.seek(0)
-    filename = f"sbg_payroll_{month_param}.csv"
+    filename = f"smart_attendance_payroll_{month_param}.csv"
     return send_file(
         io.BytesIO(buf.getvalue().encode("utf-8")),
         mimetype="text/csv",

@@ -1,0 +1,59 @@
+{% extends "super_admin/layout.html" %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Payments, Refunds &amp; Renewal History</h2>
+    <span class="muted small">View Razorpay transactions, process 7-day trial refunds, and audit subscription renewals</span>
+  </div>
+</div>
+
+<section class="card tablewrap">
+  <h3 style="margin-top:0;">Payment Transactions</h3>
+  <table>
+    <thead><tr><th>Txn ID</th><th>Company</th><th>Plan</th><th>Method</th><th>Total (INR)</th><th>Verified Via</th><th>Status</th><th>Invoice</th><th>Owner Action</th></tr></thead>
+    <tbody>
+      {% for p in payments %}
+      <tr>
+        <td><code>{{ p['txn_id'] }}</code></td>
+        <td><strong>{{ p['company_name'] }}</strong> <span class="muted small">({{ p['company_code'] }})</span></td>
+        <td>{{ p['plan_name'] or '-' }}</td>
+        <td>{{ (p['payment_method'] or '-')|upper }}</td>
+        <td>&#8377;{{ "{:,.2f}".format(p['total_amount_inr'] or 0) }}</td>
+        <td>{{ p['verified_via'] or '-' }}</td>
+        <td><span class="chip">{{ p['status']|upper }}</span></td>
+        <td>{{ p['invoice_no'] or '-' }}</td>
+        <td>
+          {% if p['status'] in ('refund_requested', 'paid') %}
+          <form method="post" action="{{ url_for('super_admin.refund_payment', pid=p['id']) }}" onsubmit="return confirm('Process refund for {{ p['txn_id'] }}?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn danger sm">Process Refund</button>
+          </form>
+          {% else %}
+            —
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card tablewrap">
+  <h3 style="margin-top:0;">Subscription Renewal History</h3>
+  <table>
+    <thead><tr><th>Date</th><th>Company</th><th>Action</th><th>Old Expiry</th><th>New Expiry</th><th>Notes</th></tr></thead>
+    <tbody>
+      {% for r in renewals %}
+      <tr>
+        <td>{{ r['created_at'] }}</td>
+        <td>{{ r['company_name'] }} ({{ r['company_code'] }})</td>
+        <td><span class="chip">{{ r['action']|upper }}</span></td>
+        <td>{{ r['old_expiry_date'] or '-' }}</td>
+        <td>{{ r['new_expiry_date'] or '-' }}</td>
+        <td>{{ r['notes'] or '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

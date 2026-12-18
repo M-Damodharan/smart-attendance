@@ -1,0 +1,142 @@
+{% extends "public/layout.html" %}
+{% block content %}
+<section class="card" style="padding:2.25rem;margin-bottom:1.5rem;">
+  <div class="grid-2" style="align-items:center;gap:2rem;">
+    <div>
+      <span class="chip">Multi-Tenant Enterprise SaaS · Built for India</span>
+      <h1 style="font-size:clamp(1.8rem,3.6vw,2.75rem);line-height:1.15;margin:0.85rem 0 0.85rem;font-weight:800;">
+        Smart Biometric &amp; GPS Attendance for Modern Companies
+      </h1>
+      <p class="muted" style="font-size:1.02rem;margin-bottom:1.5rem;">
+        Eliminate buddy punching, automate shift &amp; overtime rules, manage leaves, and export payroll-ready reports — all in one isolated cloud workspace per company.
+      </p>
+      <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+        <a href="{{ url_for('public.register') }}" class="btn primary">Register Now</a>
+        <a href="{{ url_for('public.register', plan='TRIAL') }}" class="btn">Start 7-Day Trial (&#8377;1,000 Refundable)</a>
+        <a href="{{ url_for('public.pricing') }}" class="btn">View Annual Plans</a>
+      </div>
+    </div>
+    <div style="background:var(--bg-surface);border:1px solid var(--border-default);border-radius:14px;padding:1.5rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <strong>Live HR Attendance Overview</strong>
+        <span class="chip">Tenant Isolated</span>
+      </div>
+      <div class="grid-2" style="gap:0.85rem;margin-bottom:1rem;">
+        <div style="background:var(--bg-card);padding:0.9rem;border-radius:10px;border:1px solid var(--border-default);">
+          <div class="muted small">GPS Geofence</div>
+          <div style="font-weight:800;font-size:1.1rem;">Strict Radius</div>
+        </div>
+        <div style="background:var(--bg-card);padding:0.9rem;border-radius:10px;border:1px solid var(--border-default);">
+          <div class="muted small">Verification</div>
+          <div style="font-weight:800;font-size:1.1rem;">Face + Liveness</div>
+        </div>
+        <div style="background:var(--bg-card);padding:0.9rem;border-radius:10px;border:1px solid var(--border-default);">
+          <div class="muted small">Payments</div>
+          <div style="font-weight:800;font-size:1.1rem;">UPI / Cards / NB</div>
+        </div>
+        <div style="background:var(--bg-card);padding:0.9rem;border-radius:10px;border:1px solid var(--border-default);">
+          <div class="muted small">Mobile App</div>
+          <div style="font-weight:800;font-size:1.1rem;">Installable PWA</div>
+        </div>
+      </div>
+      <p class="muted small" style="margin:0;">
+        Browser GPS and selfie checks are combined with motion liveness and optional WebAuthn device passkeys for stronger verification.
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="ph">
+  <div>
+    <h2>Everything Your HR &amp; Operations Team Needs</h2>
+    <span class="muted small">Designed for factories, offices, field teams, and multi-shift organizations</span>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom:1.5rem;">
+  <section class="card">
+    <h3 style="margin-top:0;">GPS &amp; Geofence Punch</h3>
+    <p class="muted small">Verify employee check-in and check-out within configured office coordinates and radius, with department-wise office points.</p>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;">Selfie, Face Match &amp; Liveness</h3>
+    <p class="muted small">Multi-frame motion liveness challenge and face template matching to deter photo spoofing and buddy punching.</p>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;">Employee &amp; Role Management</h3>
+    <p class="muted small">Role-based access for Company Admin, HR, Staff, Employees, and Contract Labour with granular module permissions.</p>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;">HR Dashboard &amp; Approvals</h3>
+    <p class="muted small">Approve leaves, On-Duty (OD) requests, late-coming explanations, missed punches, and manual attendance corrections.</p>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;">Reports &amp; Excel Exports</h3>
+    <p class="muted small">Generate monthly attendance registers, overtime summaries, and payroll-ready Excel/CSV/PDF exports in one click.</p>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;">Strict Multi-Tenant Security</h3>
+    <p class="muted small">Every company's employees, selfies, shifts, and attendance records are strictly isolated by tenant ID on every query.</p>
+  </section>
+</div>
+
+<div class="ph">
+  <div>
+    <h2>Annual Subscription Plans</h2>
+    <span class="muted small">Simple yearly pricing in INR. Pay securely via UPI, Credit/Debit Card, or Net Banking</span>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom:1.5rem;">
+  {% for p in plans %}
+  <section class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <span class="chip">{{ p['code'] }}</span>
+      <h3 style="margin:0.6rem 0 0.25rem;">{{ p['name'] }}</h3>
+      <p class="muted small" style="min-height:2.4rem;">{{ p['description'] }}</p>
+      <div style="font-size:1.75rem;font-weight:800;margin:0.75rem 0;">
+        {% if p['code'] == 'TRIAL' %}
+          &#8377;{{ "{:,.0f}".format(p['yearly_price_inr']) }} <span class="muted small" style="font-weight:500;">/ {{ p['trial_days'] }} days (100% refundable)</span>
+        {% elif p['yearly_price_inr'] <= 0 %}
+          Free <span class="muted small" style="font-weight:500;">/ {{ p['trial_days'] }} days</span>
+        {% else %}
+          &#8377;{{ "{:,.0f}".format(p['yearly_price_inr']) }} <span class="muted small" style="font-weight:500;">/ year + GST</span>
+        {% endif %}
+      </div>
+      <ul class="muted small" style="padding-left:1.1rem;">
+        {% for f in p['features_list'] %}<li>{{ f }}</li>{% endfor %}
+      </ul>
+    </div>
+    <a href="{{ url_for('public.register', plan=p['code']) }}" class="btn primary" style="margin-top:1rem;width:100%;">
+      {% if p['code'] == 'TRIAL' %}Start 7-Day Trial{% else %}Choose {{ p['name'] }}{% endif %}
+    </a>
+  </section>
+  {% endfor %}
+</div>
+
+<div class="ph">
+  <div>
+    <h2>Frequently Asked Questions</h2>
+    <span class="muted small">Common questions about multi-company security, billing, and mobile support</span>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h4 style="margin-top:0;">How does multi-company isolation work?</h4>
+    <p class="muted small">Each registered company receives a unique Company ID and isolated workspace. All APIs and database queries enforce server-side tenant ownership.</p>
+  </section>
+  <section class="card">
+    <h4 style="margin-top:0;">What happens when our yearly subscription expires?</h4>
+    <p class="muted small">Normal portal access pauses and shows a Renewal page. Your employee and attendance data is never deleted and is restored immediately upon verified renewal.</p>
+  </section>
+  <section class="card">
+    <h4 style="margin-top:0;">Which payment methods are supported?</h4>
+    <p class="muted small">We integrate with Razorpay for UPI, Credit Cards, Debit Cards, and Net Banking with instant server-side webhook verification and GST invoices.</p>
+  </section>
+  <section class="card">
+    <h4 style="margin-top:0;">Does it work on Android and iPhone?</h4>
+    <p class="muted small">Yes. The employee attendance app is mobile-responsive and installable as a Progressive Web App (PWA) on Android, iOS, and desktop browsers.</p>
+  </section>
+</div>
+{% endblock %}

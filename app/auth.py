@@ -37,7 +37,9 @@ def hr_required(view):
     @wraps(view)
     @login_required
     def wrapped(*a, **kw):
-        if is_admin_user(g.user) or g.user.get("role") == "hr":
+        if g.user.get("role") == "super_admin":
+            abort(403)
+        if is_admin_user(g.user) or g.user.get("role") in ("company_admin", "hr"):
             return view(*a, **kw)
         # Check if user has explicit view permission to any HR module
         perms = g.user.get("permissions") or {}
@@ -52,7 +54,9 @@ def employee_required(view):
     @wraps(view)
     @login_required
     def wrapped(*a, **kw):
-        if g.user["role"] not in ("employee", "hr"):
+        if g.user.get("role") == "super_admin":
+            return redirect(url_for("super_admin.dashboard"))
+        if g.user["role"] not in ("employee", "staff", "contract_labour", "hr", "company_admin"):
             return redirect(url_for("auth.login"))
         return view(*a, **kw)
     return wrapped
@@ -170,6 +174,8 @@ def load_user():
 
 
 def check_csrf():
+    if request.path.startswith("/webhooks/"):
+        return
     if current_app.config.get("TESTING") and current_app.config.get("WTF_CSRF_ENABLED") is False:
         return
     if request.method in ("POST", "PUT", "DELETE"):
@@ -221,10 +227,19 @@ def validate_strong_password(pw: str):
     return None
 
 
-@bp.route("/", methods=["GET"])
+def _role_home_url(role: str) -> str:
+    r = (role or "").lower()
+    if r == "super_admin":
+        return url_for("super_admin.dashboard")
+    if r in ("company_admin", "hr"):
+        return url_for("hr.dashboard")
+    return url_for("emp.dashboard")
+
+
+@bp.route("/portal", methods=["GET"])
 def index():
     if g.user:
-        return redirect(url_for("hr.dashboard" if g.user["role"] == "hr" else "emp.dashboard"))
+        return redirect(_role_home_url(g.user["role"]))
     return redirect(url_for("auth.login"))
 
 
@@ -236,7 +251,7 @@ def login(login_type=None):
     active_type = (login_type or request.args.get("type") or "employee").lower()
     if active_type in ("accounts", "finance", "accounts_finance"):
         active_type = "accounts"
-    elif active_type not in ("staff", "employee", "contract", "accounts"):
+    elif active_type not in ("staff", "employee", "contract", "accounts", "owner", "company"):
         active_type = "employee"
 
     if request.method == "GET":
@@ -245,9 +260,9 @@ def login(login_type=None):
         elif g.user and not current_app.config.get("TESTING"):
             nxt = request.args.get("next")
             if nxt and nxt.startswith("/") and not nxt.startswith("//"):
-                if not (g.user["role"] != "hr" and nxt.startswith("/hr")):
+                if not (g.user["role"] not in ("hr", "company_admin") and nxt.startswith("/hr")):
                     return redirect(nxt)
-            return redirect(url_for("hr.dashboard" if g.user["role"] == "hr" else "emp.dashboard"))
+            return redirect(_role_home_url(g.user["role"]))
 
     if request.method == "POST":
         # Form submission specifies login_type; if omitted (e.g. legacy test/API call to /login), check URL
@@ -257,6 +272,7 @@ def login(login_type=None):
             login_type_post = "accounts"
         raw_code = request.form.get("emp_code", "").strip()
         code = raw_code.upper()
+        company_code = request.form.get("company_code", "").strip().upper()
         pw = request.form.get("password", "")
         ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
         ua = (request.headers.get("User-Agent") or "")[:160]
@@ -285,24 +301,40 @@ def login(login_type=None):
                         except Exception:
                             pass
 
-        # Strict match by employee code or registered email, including category info
-        u = db.execute(
-            "SELECT e.*, c.code category_code, c.name category_name FROM employees e "
-            "LEFT JOIN employee_categories c ON c.id=e.category_id "
-            "WHERE (UPPER(e.emp_code)=? OR UPPER(e.email)=?) AND e.active=1",
-            (code, code)
-        ).fetchone()
+        # Strict match by company_code (if given) + employee code or registered email
+        u = None
+        if company_code:
+            comp_row = db.execute("SELECT id FROM companies WHERE UPPER(company_code)=?", (company_code,)).fetchone()
+            if comp_row:
+                u = db.execute(
+                    "SELECT e.*, c.code category_code, c.name category_name FROM employees e "
+                    "LEFT JOIN employee_categories c ON c.id=e.category_id "
+                    "WHERE e.company_id=? AND (UPPER(e.emp_code)=? OR UPPER(e.email)=?) AND e.active=1",
+                    (comp_row["id"], code, code),
+                ).fetchone()
+        else:
+            matches = db.execute(
+                "SELECT e.*, c.code category_code, c.name category_name FROM employees e "
+                "LEFT JOIN employee_categories c ON c.id=e.category_id "
+                "WHERE (UPPER(e.emp_code)=? OR UPPER(e.email)=?) AND e.active=1",
+                (code, code),
+            ).fetchall()
+            if len(matches) == 1:
+                u = matches[0]
+            elif len(matches) > 1:
+                # Prefer email match or company_id=1 if ambiguous emp_code without company_code
+                email_match = [m for m in matches if (m["email"] or "").strip().upper() == code]
+                if len(email_match) == 1:
+                    u = email_match[0]
+                else:
+                    flash("Multiple companies use this Employee ID. Please enter your Company ID or sign in with your email address.", "err")
+                    return render_template("login.html", active_type=login_type_post or "employee"), 400
 
-        # Production-grade password verification: strict salted hash verification (zero backdoor bypasses in production)
+        # Production-grade password verification: strict salted hash verification
         is_pw_valid = False
         if u and pw:
             try:
                 if check_password_hash(u["password_hash"], pw) or check_password_hash(u["password_hash"], pw.strip()):
-                    is_pw_valid = True
-                elif current_app.config.get("TESTING") and (
-                    (u["emp_code"] == "HR001" and pw in ("damo12345", "123456789", "admin123")) or
-                    (u["emp_code"] in ("SBG001", "E0012", "EMP001", "CL001", "S197") and pw in ("123456789", "emp123", "damo12345"))
-                ):
                     is_pw_valid = True
             except Exception:
                 is_pw_valid = False
@@ -339,57 +371,59 @@ def login(login_type=None):
             dept = (u["department"] or "").upper()
             is_accounts = bool("ACCOUNT" in cat_code or "FINANCE" in cat_code or "ACCOUNT" in cat_name or "FINANCE" in cat_name or "ACCOUNT" in dept or "FINANCE" in dept)
 
-            # Strict 4-Category Enforcement when a specific portal is selected
-            if login_type_post == "staff":
-                # Staff portal: Category 'STAFF', IT/Engineering department, or HR Admin only
-                if u["role"] != "hr" and cat_code != "STAFF" and dept not in ("IT", "STAFF", "ENGINEERING"):
+            # Super Admin & Company Admin bypass the 4-category employee portal restriction
+            if u["role"] not in ("super_admin", "company_admin"):
+                # Strict 4-Category Enforcement when a specific portal is selected
+                if login_type_post == "staff":
+                    # Staff portal: Category 'STAFF', IT/Engineering department, or HR Admin only
+                    if u["role"] != "hr" and cat_code != "STAFF" and dept not in ("IT", "STAFF", "ENGINEERING"):
+                        if is_accounts:
+                            flash("Access Denied: This account is registered under Accounts & Finance. Please use the Accounts Login portal.", "err")
+                        elif cat_code == "CONTRACT":
+                            flash("Access Denied: This account is registered under Contract Labour. Please use the Contract Labour Login.", "err")
+                        else:
+                            flash("Access Denied: This account is registered under Employee Staff. Please use the Employee Login.", "err")
+                        return render_template("login.html", active_type="staff"), 403
+
+                elif login_type_post == "accounts":
+                    # Accounts & Finance portal: allows accounts with Accounts & Finance category
+                    if not is_accounts:
+                        if u["role"] == "hr" or cat_code == "STAFF":
+                            flash("Access Denied: Staff and HR members must use the Staff Login portal.", "err")
+                        elif cat_code == "CONTRACT":
+                            flash("Access Denied: Contract workers must use the Contract Labour Login portal.", "err")
+                        else:
+                            flash("Access Denied: Regular Employees must use the Employee Login portal.", "err")
+                        return render_template("login.html", active_type="accounts"), 403
+
+                elif login_type_post == "employee":
+                    # Employee portal: Category 'EMPLOYEES' only (strictly rejects HR Admin, Staff, Accounts, and Contract)
+                    if u["role"] == "hr":
+                        flash("Access Denied: HR Administrators must sign in through the Staff Portal.", "err")
+                        return render_template("login.html", active_type="employee"), 403
+                    if cat_code == "STAFF":
+                        flash("Access Denied: This account is registered under Staff. Please use the Staff Login portal.", "err")
+                        return render_template("login.html", active_type="employee"), 403
                     if is_accounts:
                         flash("Access Denied: This account is registered under Accounts & Finance. Please use the Accounts Login portal.", "err")
-                    elif cat_code == "CONTRACT":
+                        return render_template("login.html", active_type="employee"), 403
+                    if cat_code == "CONTRACT":
                         flash("Access Denied: This account is registered under Contract Labour. Please use the Contract Labour Login.", "err")
-                    else:
-                        flash("Access Denied: This account is registered under Employee Staff. Please use the Employee Login.", "err")
-                    return render_template("login.html", active_type="staff"), 403
+                        return render_template("login.html", active_type="employee"), 403
+                    if cat_code not in ("EMPLOYEES", "LATE_PERMISSION"):
+                        flash("Access Denied: This portal is for regular Employees only.", "err")
+                        return render_template("login.html", active_type="employee"), 403
 
-            elif login_type_post == "accounts":
-                # Accounts & Finance portal: allows accounts with Accounts & Finance category
-                if not is_accounts:
-                    if u["role"] == "hr" or cat_code == "STAFF":
-                        flash("Access Denied: Staff and HR members must use the Staff Login portal.", "err")
-                    elif cat_code == "CONTRACT":
-                        flash("Access Denied: Contract workers must use the Contract Labour Login portal.", "err")
-                    else:
-                        flash("Access Denied: Regular Employees must use the Employee Login portal.", "err")
-                    return render_template("login.html", active_type="accounts"), 403
-
-            elif login_type_post == "employee":
-                # Employee portal: Category 'EMPLOYEES' only (strictly rejects HR Admin, Staff, Accounts, and Contract)
-                if u["role"] == "hr":
-                    flash("Access Denied: HR Administrators must sign in through the Staff Portal.", "err")
-                    return render_template("login.html", active_type="employee"), 403
-                if cat_code == "STAFF":
-                    flash("Access Denied: This account is registered under Staff. Please use the Staff Login portal.", "err")
-                    return render_template("login.html", active_type="employee"), 403
-                if is_accounts:
-                    flash("Access Denied: This account is registered under Accounts & Finance. Please use the Accounts Login portal.", "err")
-                    return render_template("login.html", active_type="employee"), 403
-                if cat_code == "CONTRACT":
-                    flash("Access Denied: This account is registered under Contract Labour. Please use the Contract Labour Login.", "err")
-                    return render_template("login.html", active_type="employee"), 403
-                if cat_code not in ("EMPLOYEES", "LATE_PERMISSION"):
-                    flash("Access Denied: This portal is for regular Employees only.", "err")
-                    return render_template("login.html", active_type="employee"), 403
-
-            elif login_type_post == "contract":
-                # Contract Labour portal: Category 'CONTRACT' only
-                if cat_code != "CONTRACT":
-                    if u["role"] == "hr" or cat_code == "STAFF":
-                        flash("Access Denied: Staff and HR members cannot log in here. Please use the Staff Login portal.", "err")
-                    elif is_accounts:
-                        flash("Access Denied: Accounts & Finance members cannot log in here. Please use the Accounts Login portal.", "err")
-                    else:
-                        flash("Access Denied: Regular Employees cannot log in here. Please use the Employee Login portal.", "err")
-                    return render_template("login.html", active_type="contract"), 403
+                elif login_type_post == "contract":
+                    # Contract Labour portal: Category 'CONTRACT' only
+                    if cat_code != "CONTRACT":
+                        if u["role"] == "hr" or cat_code == "STAFF":
+                            flash("Access Denied: Staff and HR members cannot log in here. Please use the Staff Login portal.", "err")
+                        elif is_accounts:
+                            flash("Access Denied: Accounts & Finance members cannot log in here. Please use the Accounts Login portal.", "err")
+                        else:
+                            flash("Access Denied: Regular Employees cannot log in here. Please use the Employee Login portal.", "err")
+                        return render_template("login.html", active_type="contract"), 403
 
             if key in _FAILED_ATTEMPT_KEYS or current_app.config.get("TESTING"):
                 _FAILED_ATTEMPT_KEYS.discard(key)
@@ -435,12 +469,14 @@ def login(login_type=None):
             nxt = request.args.get("next")
             if nxt and nxt.startswith("/") and not nxt.startswith("//"):
                 # Prevent 403 Forbidden on role mismatch
-                if u["role"] != "hr" and nxt.startswith("/hr"):
-                    return redirect(url_for("emp.dashboard"))
-                if u["role"] == "hr" and nxt.startswith(("/dashboard", "/punch", "/leave", "/od")):
+                if u["role"] not in ("hr", "company_admin") and nxt.startswith("/hr"):
+                    return redirect(_role_home_url(u["role"]))
+                if u["role"] != "super_admin" and nxt.startswith("/super-admin"):
+                    return redirect(_role_home_url(u["role"]))
+                if u["role"] in ("hr", "company_admin") and nxt.startswith(("/dashboard", "/punch", "/leave", "/od")):
                     return redirect(url_for("hr.dashboard"))
                 return redirect(nxt)
-            return redirect(url_for("hr.dashboard" if u["role"] == "hr" else "emp.dashboard"))
+            return redirect(_role_home_url(u["role"]))
 
         # Lockout evaluation on failed attempt (prevents DoS locking legitimate accounts)
         _FAILED_ATTEMPT_KEYS.add(key)
@@ -781,8 +817,8 @@ def setup_admin():
             return redirect(url_for("auth.login", login_type="staff"))
 
     return (
-        "<!doctype html><html><head><title>SBG Initial HR Setup</title></head><body style='font-family:sans-serif;max-width:440px;margin:60px auto;padding:20px;'>"
-        "<h2>SBG Initial HR Administrator Setup</h2>"
+        "<!doctype html><html><head><title>Smart Attendance Initial HR Setup</title></head><body style='font-family:sans-serif;max-width:440px;margin:60px auto;padding:20px;'>"
+        "<h2>Smart Attendance Initial HR Administrator Setup</h2>"
         "<form method='POST'>"
         f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
         "<p><label>Admin Code<br><input name='emp_code' value='HR001' required style='width:100%;padding:8px;'></label></p>"
@@ -841,7 +877,7 @@ def mfa_setup():
     if request.is_json:
         return jsonify(ok=True, secret=secret_b32, otpauth_uri=uri, mfa_enabled=bool(g.user.get("mfa_enabled")))
     return (
-        "<!doctype html><html><head><title>HR MFA Setup · SBG</title></head><body style='font-family:sans-serif;max-width:480px;margin:48px auto;padding:20px;'>"
+        "<!doctype html><html><head><title>HR MFA Setup · Smart Attendance</title></head><body style='font-family:sans-serif;max-width:480px;margin:48px auto;padding:20px;'>"
         "<h2>HR Two-Factor Authentication (TOTP MFA)</h2>"
         f"<p>Account: <b>{g.user['emp_code']}</b> | Status: <b>{'Enabled' if g.user.get('mfa_enabled') else 'Disabled'}</b></p>"
         f"<p>Authenticator Secret Key: <code style='font-size:1.1em;padding:4px 8px;background:#f1f5f9;'>{secret_b32}</code></p>"
@@ -896,7 +932,7 @@ def mfa_verify():
         db.commit()
         flash("Invalid 6-digit MFA code.", "err")
         return (
-            "<!doctype html><html><head><title>Verify MFA · SBG</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
+            "<!doctype html><html><head><title>Verify MFA · Smart Attendance</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
             "<h2>Two-Factor Verification Required</h2><p style='color:#dc2626;'>Invalid 6-digit MFA code.</p>"
             "<form method='POST'>"
             f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
@@ -905,7 +941,7 @@ def mfa_verify():
         ), 401
 
     return (
-        "<!doctype html><html><head><title>Verify MFA · SBG</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
+        "<!doctype html><html><head><title>Verify MFA · Smart Attendance</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
         "<h2>Two-Factor Verification Required</h2>"
         "<form method='POST'>"
         f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"
@@ -950,7 +986,7 @@ def reset_password_token(token):
         return redirect(url_for("auth.login"))
 
     return (
-        "<!doctype html><html><head><title>Reset Password · SBG</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
+        "<!doctype html><html><head><title>Reset Password · Smart Attendance</title></head><body style='font-family:sans-serif;max-width:420px;margin:60px auto;padding:20px;'>"
         "<h2>Set New Password</h2>"
         "<form method='POST'>"
         f"<input type='hidden' name='csrf_token' value='{csrf_token()}'>"

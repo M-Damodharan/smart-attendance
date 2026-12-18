@@ -1,0 +1,116 @@
+{% extends "super_admin/layout.html" %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>SaaS Owner Dashboard</h2>
+    <span class="muted small">Platform-wide companies, active subscriptions, trials, and yearly revenue</span>
+  </div>
+  <form method="post" action="{{ url_for('super_admin.trigger_reminders') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn primary">Run Expiry &amp; Reminder Check</button>
+  </form>
+</div>
+
+<div class="grid-4">
+  <div class="card"><div class="stat-lbl">Total Registered Companies</div><div class="stat-val">{{ metrics['total_companies'] }}</div></div>
+  <div class="card"><div class="stat-lbl">Active Subscriptions</div><div class="stat-val" style="color:#059669;">{{ metrics['active_subs'] }}</div></div>
+  <div class="card"><div class="stat-lbl">Trial Companies</div><div class="stat-val" style="color:var(--brand-accent);">{{ metrics['trial_companies'] }}</div></div>
+  <div class="card"><div class="stat-lbl">Expired Subscriptions</div><div class="stat-val" style="color:#dc2626;">{{ metrics['expired_subs'] }}</div></div>
+  <div class="card"><div class="stat-lbl">Total Employees (All Companies)</div><div class="stat-val">{{ metrics['total_employees'] }}</div></div>
+  <div class="card"><div class="stat-lbl">Total Subscription Revenue</div><div class="stat-val">&#8377;{{ "{:,.2f}".format(metrics['total_revenue']) }}</div></div>
+  <div class="card"><div class="stat-lbl">Suspended / Deactivated</div><div class="stat-val">{{ metrics['suspended_companies'] }}</div></div>
+  <div class="card"><div class="stat-lbl">Open Support Tickets</div><div class="stat-val">{{ metrics['open_tickets'] }}</div></div>
+</div>
+
+<div class="grid-2" style="margin-bottom:1.25rem;">
+  <section class="card">
+    <h3 style="margin-top:0;">Subscription Distribution</h3>
+    <canvas id="saSubChart" height="190"></canvas>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;">Yearly Revenue (INR)</h3>
+    <canvas id="saRevChart" height="190"></canvas>
+  </section>
+</div>
+
+<section class="card tablewrap">
+  <h3 style="margin-top:0;">Yearly Subscription Revenue Report</h3>
+  {% if yearly_rev %}
+  <table>
+    <thead><tr><th>Year</th><th>Paid Transactions</th><th>Subtotal (INR)</th><th>GST (INR)</th><th>Total Revenue (INR)</th></tr></thead>
+    <tbody>
+      {% for r in yearly_rev %}
+      <tr>
+        <td><strong>{{ r['yr'] }}</strong></td>
+        <td>{{ r['txns'] }}</td>
+        <td>&#8377;{{ "{:,.2f}".format(r['subtotal']) }}</td>
+        <td>&#8377;{{ "{:,.2f}".format(r['gst']) }}</td>
+        <td><strong>&#8377;{{ "{:,.2f}".format(r['total']) }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted small">No paid subscription transactions recorded yet.</p>
+  {% endif %}
+</section>
+
+<section class="card tablewrap">
+  <h3 style="margin-top:0;">Recent Registered Companies</h3>
+  <table>
+    <thead><tr><th>Company ID</th><th>Name</th><th>Email</th><th>Plan</th><th>Employees</th><th>Status</th><th>Expiry</th></tr></thead>
+    <tbody>
+      {% for c in recent_companies %}
+      <tr>
+        <td><code>{{ c['company_code'] }}</code></td>
+        <td><strong>{{ c['name'] }}</strong></td>
+        <td>{{ c['email'] }}</td>
+        <td>{{ c['plan_name'] or '-' }}</td>
+        <td>{{ c['emp_count'] }}</td>
+        <td><span class="chip">{{ c['status']|upper }}</span></td>
+        <td>{{ c['expiry_date'] or '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<script src="{{ url_for('static', filename='js/chart.min.js') }}"></script>
+<script>
+(function(){
+  if (typeof Chart === 'undefined') return;
+  const subCtx = document.getElementById('saSubChart');
+  if (subCtx) {
+    new Chart(subCtx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Active', 'Trial', 'Expired', 'Suspended'],
+        datasets: [{
+          data: [{{ metrics['active_subs'] }}, {{ metrics['trial_companies'] }}, {{ metrics['expired_subs'] }}, {{ metrics['suspended_companies'] }}],
+          backgroundColor: ['#059669', '#0284c7', '#dc2626', '#64748b'],
+          borderWidth: 0
+        }]
+      },
+      options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+  }
+  const revCtx = document.getElementById('saRevChart');
+  const revRows = {{ yearly_rev|tojson }};
+  if (revCtx) {
+    new Chart(revCtx, {
+      type: 'bar',
+      data: {
+        labels: revRows.length ? revRows.map(r => r.yr) : ['2026'],
+        datasets: [{
+          label: 'Total Revenue (INR)',
+          data: revRows.length ? revRows.map(r => r.total) : [0],
+          backgroundColor: '#0284c7',
+          borderRadius: 6
+        }]
+      },
+      options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    });
+  }
+})();
+</script>
+{% endblock %}

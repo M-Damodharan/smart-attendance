@@ -95,24 +95,35 @@ class Config:
     DATABASE = os.environ.get("DATABASE", os.path.join(_WRITABLE_DIR, "attendance.db"))
     SELFIE_DIR = os.environ.get("SELFIE_DIR", os.path.join(_WRITABLE_DIR, "selfies"))
 
-    # Permanent 24/7 Cloud Database (Turso LibSQL in AWS Mumbai)
-    TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "sbg-attendance-m-damodharan.aws-ap-south-1.turso.io")
+    # Permanent 24/7 Cloud Database (PostgreSQL preferred for SaaS, or Turso LibSQL)
+    DATABASE_URL = os.environ.get("DATABASE_URL", "")
+    USE_POSTGRES = bool(
+        DATABASE_URL and (DATABASE_URL.startswith("postgresql://") or DATABASE_URL.startswith("postgres://"))
+    ) and not (os.environ.get("TESTING") == "1")
+
+    TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "")
     TURSO_AUTH_TOKEN = _resolve_turso_token()
-    DATABASE_URL = os.environ.get("DATABASE_URL")
     if DATABASE_URL and (DATABASE_URL.startswith("libsql://") or "turso.io" in DATABASE_URL):
         TURSO_DATABASE_URL = DATABASE_URL
 
-    # Prevent silent fallback to local SQLite in production:
-    if PRODUCTION and not (os.environ.get("TESTING") == "1"):
-        if not (TURSO_DATABASE_URL and TURSO_AUTH_TOKEN):
-            raise RuntimeError(
-                "CRITICAL PRODUCTION CONFIG ERROR: TURSO_DATABASE_URL and TURSO_AUTH_TOKEN "
-                "must be provided in Render environment variables. Silent fallback to local SQLite "
-                "is strictly prohibited in production to prevent data loss across restarts."
-            )
+    # Cloud persistence is active whenever PostgreSQL or Turso cloud credentials are configured
+    USE_TURSO = bool(TURSO_DATABASE_URL and TURSO_AUTH_TOKEN) and not USE_POSTGRES and not (os.environ.get("TESTING") == "1")
 
-    # Cloud persistence is active whenever Turso cloud credentials are configured
-    USE_TURSO = bool(TURSO_DATABASE_URL and TURSO_AUTH_TOKEN) and not (os.environ.get("TESTING") == "1")
+    # ---- SaaS Owner & Billing (Razorpay India) ----------------------------
+    APP_NAME = os.environ.get("APP_NAME", "Smart Attendance")
+    SUPPORT_EMAIL = os.environ.get("SUPPORT_EMAIL", "support@smartattendance.in")
+    GST_RATE = float(os.environ.get("GST_RATE", "18.0"))
+    DEFAULT_TRIAL_DAYS = int(os.environ.get("DEFAULT_TRIAL_DAYS", "7"))
+
+    SUPER_ADMIN_CODE = os.environ.get("SUPER_ADMIN_CODE", "OWNER001")
+    SUPER_ADMIN_EMAIL = os.environ.get("SUPER_ADMIN_EMAIL", "owner@smartattendance.in")
+    SUPER_ADMIN_NAME = os.environ.get("SUPER_ADMIN_NAME", "Platform Owner")
+    SUPER_ADMIN_PASSWORD = os.environ.get("SUPER_ADMIN_PASSWORD", "")
+
+    RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+    RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
+    RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
+    REDIS_URL = os.environ.get("REDIS_URL", "")
 
 
 

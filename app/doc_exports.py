@@ -73,7 +73,7 @@ class NumberedCanvas(canvas.Canvas):
         if self._pageNumber > 1:
             self.setFont("Helvetica-Bold", 8)
             self.setFillColor(colors.HexColor("#0F2C4A"))
-            self.drawString(36, h - 24, "SRI BALAJI GEARS (SBG) · SMART ATTENDANCE")
+            self.drawString(36, h - 24, "Smart Attendance · SMART ATTENDANCE")
             self.setFont("Helvetica", 8)
             self.setFillColor(colors.HexColor("#64748B"))
             self.drawRightString(w - 36, h - 24, "Confidential Internal Document")
@@ -90,7 +90,7 @@ class NumberedCanvas(canvas.Canvas):
         # Footer Meta & Pagination
         self.setFont("Helvetica", 7.5)
         self.setFillColor(colors.HexColor("#64748B"))
-        self.drawString(36, 20, "Sri Balaji Gears (SBG) · Hosur Plant · Generated via Smart Attendance System")
+        self.drawString(36, 20, "Smart Attendance · Generated via Smart Attendance System")
         page_str = f"Page {self._pageNumber} of {page_count}"
         self.drawRightString(w - 36, 20, page_str)
 
@@ -208,7 +208,7 @@ def build_pdf_document(title, metadata, headers, rows, col_widths=None,
             logo_img = None
 
     header_text = [
-        Paragraph("SRI BALAJI GEARS (SBG)", title_style),
+        Paragraph("Smart Attendance", title_style),
         Paragraph("Industrial Estate, Hosur, Tamil Nadu · Smart Attendance &amp; Workforce Intelligence", sub_title_style),
         Paragraph(f"<b>Report:</b> {title}", ParagraphStyle(name="RepTitle", fontName="Helvetica-Bold", fontSize=9.5, leading=12, textColor=colors.HexColor("#0284C7"))),
     ]
@@ -373,7 +373,7 @@ def build_pdf_document(title, metadata, headers, rows, col_widths=None,
         [
             Paragraph("<b>Prepared By:</b><br/><font color='#64748B' size=7.5>HR Operations</font>", cell_style_left),
             Paragraph("<b>Verified By:</b><br/><font color='#64748B' size=7.5>Department Supervisor</font>", cell_style_center),
-            Paragraph("<b>Authorized Signatory:</b><br/><font color='#64748B' size=7.5>SBG Factory Management</font>", cell_style_right),
+            Paragraph("<b>Authorized Signatory:</b><br/><font color='#64748B' size=7.5>Authorized Management</font>", cell_style_right),
         ],
         [
             Paragraph("<br/><br/>________________________", cell_style_left),
@@ -428,7 +428,7 @@ def build_excel_document(title, metadata, headers, rows, summary_kpis=None, alig
     # 1. Title Banner
     ws.merge_cells(f"A1:{last_col_letter}1")
     t_cell = ws["A1"]
-    t_cell.value = "SRI BALAJI GEARS (SBG) — SMART ATTENDANCE SYSTEM"
+    t_cell.value = "Smart Attendance — SMART ATTENDANCE SYSTEM"
     t_cell.font = font_title
     t_cell.fill = c_navy
     t_cell.alignment = XlAlignment(horizontal="center", vertical="center")
@@ -539,7 +539,7 @@ def build_csv_document(title, metadata, headers, rows):
     writer = csv.writer(buf)
 
     # Header comments
-    writer.writerow([f"# SRI BALAJI GEARS (SBG) - {title}"])
+    writer.writerow([f"# Smart Attendance - {title}"])
     writer.writerow([f"# Generated: {now().strftime('%Y-%m-%d %H:%M:%S IST')}"])
     if metadata:
         meta_str = " | ".join(f"{item.get('label')}: {item.get('value')}" for item in metadata)
@@ -600,7 +600,7 @@ def build_docx_document(title, metadata, headers, rows, summary_kpis=None,
     cell_title = head_table.cell(0, 1)
     cell_title.width = Inches(9.5 if orientation == "landscape" else 6.2)
     p_t = cell_title.paragraphs[0]
-    r_t1 = p_t.add_run("SRI BALAJI GEARS (SBG)\n")
+    r_t1 = p_t.add_run("Smart Attendance\n")
     r_t1.bold = True
     r_t1.font.size = Pt(14)
     r_t1.font.color.rgb = RGBColor(15, 44, 74)

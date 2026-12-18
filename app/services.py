@@ -12,7 +12,7 @@ from .db import get_db
 DATE_FMT = "%Y-%m-%d"
 DT_FMT = "%Y-%m-%d %H:%M:%S"
 
-# Indian Standard Time (UTC+5:30) for Sri Balaji Gears
+# Indian Standard Time (UTC+5:30) for Smart Attendance
 IST = timezone(timedelta(hours=5, minutes=30))
 
 STATUS_LABELS = {
@@ -246,28 +246,41 @@ def clear_shared_cache(key: str = None):
             _SHARED_CACHE.clear()
 
 
+def _cid():
+    from flask import has_request_context
+    if has_request_context():
+        from .tenant import current_company_id
+        return current_company_id()
+    return None
+
+
 def get_all_shifts_cached(db=None):
-    cached = get_shared_cache("shifts", ttl=60.0)
+    cid = _cid()
+    cache_key = f"shifts_{cid or 'all'}"
+    cached = get_shared_cache(cache_key, ttl=60.0)
     if cached is not None:
         return cached
     db = db or get_db()
-    try:
-        rows = [dict(r) for r in db.execute("SELECT * FROM shifts WHERE active=1 ORDER BY id").fetchall()]
-        set_shared_cache("shifts", rows)
-        return rows
-    except Exception:
-        return [dict(r) for r in db.execute("SELECT * FROM shifts WHERE active=1 ORDER BY id").fetchall()]
+    sql = "SELECT * FROM shifts WHERE active=1" + (" AND company_id=?" if cid is not None else "") + " ORDER BY id"
+    args = (cid,) if cid is not None else ()
+    rows = [dict(r) for r in db.execute(sql, args).fetchall()]
+    set_shared_cache(cache_key, rows)
+    return rows
 
 
 def get_upcoming_holiday_cached(db=None):
-    cached = get_shared_cache("upcoming_holiday", ttl=300.0)
+    cid = _cid()
+    cache_key = f"upcoming_holiday_{cid or 'all'}"
+    cached = get_shared_cache(cache_key, ttl=300.0)
     if cached is not None:
         return cached
     db = db or get_db()
     try:
-        row = db.execute("SELECT * FROM holidays WHERE date>=? ORDER BY date LIMIT 1", (d2s(today()),)).fetchone()
+        sql = "SELECT * FROM holidays WHERE date>=?" + (" AND company_id=?" if cid is not None else "") + " ORDER BY date LIMIT 1"
+        args = (d2s(today()), cid) if cid is not None else (d2s(today()),)
+        row = db.execute(sql, args).fetchone()
         row_dict = dict(row) if row else None
-        set_shared_cache("upcoming_holiday", row_dict)
+        set_shared_cache(cache_key, row_dict)
         return row_dict
     except Exception:
         return None
@@ -359,29 +372,31 @@ def resolve_employee_shift(emp_id: int, d=None, check_in=None, db=None, fallback
 
 
 def get_all_categories_cached(db=None):
-    cached = get_shared_cache("categories", ttl=60.0)
+    cid = _cid()
+    cache_key = f"categories_{cid or 'all'}"
+    cached = get_shared_cache(cache_key, ttl=60.0)
     if cached is not None:
         return cached
     db = db or get_db()
-    try:
-        rows = [dict(r) for r in db.execute("SELECT * FROM employee_categories ORDER BY id").fetchall()]
-        set_shared_cache("categories", rows)
-        return rows
-    except Exception:
-        return [dict(r) for r in db.execute("SELECT * FROM employee_categories ORDER BY id").fetchall()]
+    sql = "SELECT * FROM employee_categories" + (" WHERE company_id=?" if cid is not None else "") + " ORDER BY id"
+    args = (cid,) if cid is not None else ()
+    rows = [dict(r) for r in db.execute(sql, args).fetchall()]
+    set_shared_cache(cache_key, rows)
+    return rows
 
 
 def get_all_offices_cached(db=None):
-    cached = get_shared_cache("offices", ttl=60.0)
+    cid = _cid()
+    cache_key = f"offices_{cid or 'all'}"
+    cached = get_shared_cache(cache_key, ttl=60.0)
     if cached is not None:
         return cached
     db = db or get_db()
-    try:
-        rows = [dict(r) for r in db.execute("SELECT * FROM offices WHERE active=1 ORDER BY id").fetchall()]
-        set_shared_cache("offices", rows)
-        return rows
-    except Exception:
-        return [dict(r) for r in db.execute("SELECT * FROM offices WHERE active=1 ORDER BY id").fetchall()]
+    sql = "SELECT * FROM offices WHERE active=1" + (" AND company_id=?" if cid is not None else "") + " ORDER BY id"
+    args = (cid,) if cid is not None else ()
+    rows = [dict(r) for r in db.execute(sql, args).fetchall()]
+    set_shared_cache(cache_key, rows)
+    return rows
 
 
 def get_system_settings_cached(db=None):

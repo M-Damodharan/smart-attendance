@@ -224,6 +224,9 @@ def _save_selfie(im, user, kind):
 @bp.post("/challenge")
 @employee_required
 def challenge():
+    from .tenant import is_attendance_eligible
+    if not is_attendance_eligible(g.user, getattr(g, "company", None)):
+        return _err("Only Staff, Employee, and enabled Contract Labour accounts can punch attendance.", 403)
     prompts = random.sample(PROMPTS, 2)
     token = secrets.token_urlsafe(18)
     db = get_db()
@@ -237,8 +240,9 @@ def challenge():
 @bp.post("/geo-check")
 @employee_required
 def geo_check():
-    if g.user.get("role") == "hr":
-        return _err("Admin accounts are excluded from attendance.", 403)
+    from .tenant import is_attendance_eligible
+    if not is_attendance_eligible(g.user, getattr(g, "company", None)):
+        return _err("Admin and HR accounts are excluded from attendance.", 403)
     d = request.get_json(silent=True) or {}
     acc = d.get("accuracy") if d.get("accuracy") is not None else d.get("acc")
     res = evaluate_geo(g.user, d.get("lat"), d.get("lng"), acc)
@@ -266,7 +270,7 @@ def get_my_location():
     url = f"https://ipapi.co/{client_ip}/json/" if client_ip and not client_ip.startswith(("127.", "192.168.", "10.", "172.")) else "https://ipapi.co/json/"
 
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "SBG-Attendance/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SmartAttendance/1.0"})
         with urllib.request.urlopen(req, timeout=4) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             lat = data.get("latitude")
@@ -287,7 +291,7 @@ def get_my_location():
         pass
 
     try:
-        req = urllib.request.Request("https://freeipapi.com/api/json", headers={"User-Agent": "SBG-Attendance/1.0"})
+        req = urllib.request.Request("https://freeipapi.com/api/json", headers={"User-Agent": "SmartAttendance/1.0"})
         with urllib.request.urlopen(req, timeout=4) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             lat = data.get("latitude")
@@ -312,7 +316,7 @@ def get_my_location():
 @employee_required
 def webauthn_register_challenge():
     rp_id, origin = get_rp_info(request)
-    options = generate_registration_challenge(g.user, "Sri Balaji Gears Attendance", rp_id)
+    options = generate_registration_challenge(g.user, "Smart Attendance Attendance", rp_id)
     session["webauthn_reg_challenge"] = options["challenge"]
     return jsonify(ok=True, options=options)
 
@@ -371,9 +375,10 @@ def webauthn_status():
 @bp.post("/punch")
 @employee_required
 def punch():
+    from .tenant import is_attendance_eligible
     db, user = get_db(), g.user
-    if user.get("role") == "hr":
-        return _err("Admin accounts cannot Punch In or Punch Out and are excluded from attendance.", code=403)
+    if not is_attendance_eligible(user, getattr(g, "company", None)):
+        return _err("Only Staff, Employee, and enabled Contract Labour accounts can Punch In or Punch Out.", code=403)
     from .permissions import has_permission
     if not has_permission(user, "emp_punch", "add"):
         return _err("Attendance punch permission has been disabled for your account by the administrator.", code=403)
@@ -794,9 +799,9 @@ def punch():
 
         try:
             db.execute(
-                "INSERT INTO attendance (emp_id, date, shift_id, check_in, in_lat, in_lng, in_dist, in_selfie, in_geo_ok, late, face_verified, face_similarity, auth_method, device_credential_id, remarks) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (user["id"], today_s, shift["id"], t.strftime("%Y-%m-%d %H:%M:%S"), geo["lat"], geo["lng"], geo["distance"],
+                "INSERT INTO attendance (company_id, emp_id, date, shift_id, check_in, in_lat, in_lng, in_dist, in_selfie, in_geo_ok, late, face_verified, face_similarity, auth_method, device_credential_id, remarks) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (user.get("company_id") or 1, user["id"], today_s, shift["id"], t.strftime("%Y-%m-%d %H:%M:%S"), geo["lat"], geo["lng"], geo["distance"],
                  selfie_name, 1 if geo["inside"] else 0, late, face_verified, round(face_sim, 4), auth_method, device_cred_id,
                  f"Permission: {perm['reason']}" if (is_late_punch and perm) else None))
             audit("CHECK_IN", "attendance", user["id"], f"{t:%H:%M:%S} shift={shift['name']} dist={geo['distance']}m late={late}{perm_note} od={geo['od']} method={auth_method}")
@@ -953,7 +958,7 @@ def selfie(name):
         return send_from_directory(os.path.join(current_app.static_folder, "img"), "icon.svg", mimetype="image/svg+xml")
 
     safe = os.path.basename(name)
-    is_hr = g.user["role"] == "hr"
+    is_hr = g.user["role"] in ("hr", "company_admin")
     emp_code = g.user["emp_code"].upper()
     user_face_img = os.path.basename(g.user.get("face_image") or "")
     is_owner = (
@@ -961,9 +966,23 @@ def selfie(name):
         safe.upper().startswith("FACE_" + emp_code + "_") or
         (user_face_img and safe.lower() == user_face_img.lower())
     )
+    db = get_db()
+    if is_hr and not is_owner:
+        # Verify the selfie belongs to an employee or attendance record within the same company
+        from .tenant import current_company_id
+        cid = current_company_id()
+        same_co_att = db.execute(
+            "SELECT id FROM attendance WHERE company_id=? AND (in_selfie=? OR out_selfie=?) LIMIT 1",
+            (cid, safe, safe),
+        ).fetchone()
+        same_co_emp = db.execute(
+            "SELECT id FROM employees WHERE company_id=? AND face_image LIKE ? LIMIT 1",
+            (cid, f"%{safe}"),
+        ).fetchone()
+        if not same_co_att and not same_co_emp:
+            is_hr = False
     if not is_hr and not is_owner:
         # Check if photo is recorded in attendance for this employee
-        db = get_db()
         att_row = db.execute(
             "SELECT id FROM attendance WHERE emp_id=? AND (in_selfie=? OR out_selfie=?) LIMIT 1",
             (g.user["id"], safe, safe)

@@ -1,0 +1,239 @@
+{% extends "public/layout.html" %}
+{% block title %}Subscription &amp; Billing · Smart Attendance{% endblock %}
+{% block head %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{% endblock %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Subscription &amp; Annual Billing</h2>
+    <span class="muted small">Company: <strong>{{ company['name'] }}</strong> ({{ company['company_code'] }})</span>
+  </div>
+  {% if company['status'] in ('active', 'trial') %}
+    <a href="{{ url_for('hr.dashboard') }}" class="btn sm">Back to Dashboard</a>
+  {% else %}
+    <a href="{{ url_for('auth.logout') }}" class="btn sm">Logout</a>
+  {% endif %}
+</div>
+
+{% if company['status'] in ('expired', 'suspended', 'deactivated', 'pending_payment') %}
+<div class="flash err">
+  Your company subscription status is <strong>{{ company['status'].replace('_', ' ')|upper }}</strong>. Complete your payment below to restore full access immediately. All employee and attendance records remain safely preserved.
+</div>
+{% endif %}
+
+{% if subscription and subscription.get('is_trial') and subscription.get('status') == 'trial' %}
+<section class="card" style="border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.06);">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
+    <div>
+      <h3 style="margin:0 0 0.25rem;">7-Day Refundable Trial Active</h3>
+      <p class="muted small" style="margin:0;">
+        You can cancel anytime during your 7-day trial (until <strong>{{ subscription['expiry_date'] }}</strong>) for a full <strong>&#8377;1,000 refund</strong>. After 7 days, an annual plan payment will be required.
+      </p>
+    </div>
+    <form method="post" action="{{ url_for('public.cancel_trial') }}" onsubmit="return confirm('Cancel your 7-day trial and request a full Rs. 1,000 refund?');" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input name="reason" placeholder="Reason for cancelling (optional)" style="max-width:240px;">
+      <button type="submit" class="btn danger sm">Cancel Trial &amp; Request &#8377;1,000 Refund</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if subscription and subscription.get('status') == 'expired' %}
+<div id="trial-expired-popup" style="position:fixed;inset:0;background:rgba(15,23,42,0.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(4px);">
+  <section class="card" style="max-width:480px;width:100%;text-align:center;padding:2rem;">
+    <span class="chip" style="background:rgba(239,68,68,0.14);color:#dc2626;">7-Day Trial / Subscription Completed</span>
+    <h2 style="margin:0.75rem 0 0.5rem;">Payment Required to Continue</h2>
+    <p class="muted small" style="margin-bottom:1.25rem;">
+      Your {{ subscription['plan_name'] }} period ended on <strong>{{ subscription['expiry_date'] }}</strong>. Please complete your annual subscription payment to unlock your company workspace. All employee and attendance data is safely preserved.
+    </p>
+    <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
+      <button type="button" class="btn primary" onclick="document.getElementById('trial-expired-popup').style.display='none'; document.getElementById('btn-pay-now').scrollIntoView({behavior:'smooth'});">
+        Proceed to Payment
+      </button>
+      <a href="{{ url_for('auth.logout') }}" class="btn">Logout</a>
+    </div>
+  </section>
+</div>
+{% endif %}
+
+<div class="grid-2" style="margin-bottom:1.25rem;">
+  <section class="card">
+    <h3 style="margin-top:0;">Current Subscription</h3>
+    <p><strong>Plan:</strong> {{ subscription['plan_name'] if subscription else 'None' }}</p>
+    <p><strong>Status:</strong> <span class="chip">{{ (subscription['status'] if subscription else company['status'])|upper }}</span></p>
+    <p><strong>Start Date:</strong> {{ subscription['start_date'] if subscription and subscription['start_date'] else '—' }}</p>
+    <p><strong>Expiry Date:</strong> {{ subscription['expiry_date'] if subscription and subscription['expiry_date'] else 'Pending Payment' }}</p>
+    {% if subscription and subscription.get('days_remaining') is not none %}
+      <p><strong>Days Remaining:</strong> {{ subscription['days_remaining'] }} day(s)</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0;">Purchase / Renew Plan</h3>
+    <div class="stack">
+      <label>Select Plan
+        <select id="billing-plan-id">
+          {% for p in plans %}
+            <option value="{{ p['id'] }}" {% if selected_plan_id == p['id'] %}selected{% endif %}>
+              {{ p['name'] }} — &#8377;{{ "{:,.0f}".format(p['yearly_price_inr']) }} + 18% GST
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Preferred Payment Method
+        <select id="billing-method">
+          <option value="upi">UPI (GPay / PhonePe / Paytm / BHIM)</option>
+          <option value="card">Credit / Debit Card</option>
+          <option value="netbanking">Net Banking</option>
+        </select>
+      </label>
+      <button type="button" id="btn-pay-now" class="btn primary" style="width:100%;">
+        Pay Securely with Razorpay
+      </button>
+      {% if not config.PRODUCTION and not razorpay_key_id %}
+      <div class="muted small">Local Sandbox Mode: Click above to generate a test order and activate immediately without live Razorpay keys.</div>
+      {% endif %}
+      <div id="billing-msg" style="font-size:0.9rem;"></div>
+    </div>
+  </section>
+</div>
+
+<section class="card tablewrap">
+  <h3 style="margin-top:0;">Payment History &amp; GST Invoices</h3>
+  {% if payments %}
+  <table>
+    <thead>
+      <tr>
+        <th>Txn ID</th>
+        <th>Plan</th>
+        <th>Method</th>
+        <th>Total (INR)</th>
+        <th>Status</th>
+        <th>Date</th>
+        <th>Invoice</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in payments %}
+      <tr>
+        <td><code>{{ p['txn_id'] }}</code></td>
+        <td>{{ p['plan_name'] or 'Annual Plan' }}</td>
+        <td>{{ (p['payment_method'] or '-')|upper }}</td>
+        <td>&#8377;{{ "{:,.2f}".format(p['total_amount_inr'] or 0) }}</td>
+        <td><span class="chip">{{ p['status']|upper }}</span></td>
+        <td>{{ (p['paid_at'] or p['created_at'])[:10] }}</td>
+        <td>
+          {% if p['invoice_id'] %}
+            <a href="{{ url_for('public.download_invoice_pdf', inv_id=p['invoice_id']) }}" class="btn sm">Download PDF</a>
+          {% else %}
+            —
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted small">No payment transactions recorded yet.</p>
+  {% endif %}
+</section>
+
+<script>
+document.getElementById('btn-pay-now')?.addEventListener('click', async function(){
+  const btn = this;
+  const msg = document.getElementById('billing-msg');
+  const planId = document.getElementById('billing-plan-id').value;
+  const method = document.getElementById('billing-method').value;
+  const csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+  btn.disabled = true;
+  msg.textContent = 'Creating secure payment order...';
+
+  try {
+    const res = await fetch('/api/billing/create-order', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf},
+      body: JSON.stringify({plan_id: Number(planId), payment_method: method})
+    });
+    const order = await res.json();
+    if (!order.ok) {
+      msg.innerHTML = '<span style="color:#dc2626;">' + (order.error || 'Could not create order') + '</span>';
+      btn.disabled = false;
+      return;
+    }
+    if (!order.gateway_configured || typeof Razorpay === 'undefined') {
+      {% if not config.PRODUCTION and not razorpay_key_id %}
+      msg.innerHTML = '<div style="padding:0.75rem;border-radius:10px;background:rgba(2,132,199,0.1);border:1px solid rgba(2,132,199,0.3);">' +
+        '<strong>Local Sandbox Mode:</strong> Razorpay keys are not set in <code>.env</code>. Order <code>' + order.txn_id + '</code> created (Total: &#8377;' + order.total_inr + ').<br>' +
+        '<button type="button" id="btn-sandbox-pay" class="btn primary sm" style="margin-top:0.5rem;">Complete Test Payment &amp; Activate Now</button>' +
+        '</div>';
+      document.getElementById('btn-sandbox-pay')?.addEventListener('click', async function(){
+        this.disabled = true;
+        const sRes = await fetch('/api/billing/simulate-test-payment', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf},
+          body: JSON.stringify({gateway_order_id: order.gateway_order_id, payment_method: method})
+        });
+        const sData = await sRes.json();
+        if (sData.ok) {
+          msg.innerHTML = '<span style="color:#059669;font-weight:700;">Sandbox payment verified! Redirecting to dashboard...</span>';
+          setTimeout(() => { window.location.href = '/hr/dashboard'; }, 1000);
+        } else {
+          msg.innerHTML = '<span style="color:#dc2626;">' + (sData.error || 'Failed') + '</span>';
+          btn.disabled = false;
+        }
+      });
+      {% else %}
+      msg.innerHTML = '<span style="color:#d97706;">Razorpay keys are not configured on this server. Order ' + order.txn_id + ' created; contact Platform Owner.</span>';
+      btn.disabled = false;
+      {% endif %}
+      return;
+    }
+
+    const rzp = new Razorpay({
+      key: order.key_id,
+      amount: order.amount_paise,
+      currency: order.currency,
+      name: 'Smart Attendance',
+      description: order.plan_name,
+      order_id: order.gateway_order_id,
+      prefill: {
+        name: order.company?.name || '',
+        email: order.company?.email || '',
+        contact: order.company?.phone || ''
+      },
+      handler: async function (response) {
+        msg.textContent = 'Verifying payment signature on server...';
+        const vRes = await fetch('/api/billing/verify-payment', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf},
+          body: JSON.stringify({
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature,
+            payment_method: method
+          })
+        });
+        const vData = await vRes.json();
+        if (vData.ok) {
+          msg.innerHTML = '<span style="color:#059669;font-weight:700;">Payment verified! Subscription active. Redirecting...</span>';
+          setTimeout(() => { window.location.href = '/hr/dashboard'; }, 1200);
+        } else {
+          msg.innerHTML = '<span style="color:#dc2626;">Verification failed: ' + (vData.error || '') + '</span>';
+          btn.disabled = false;
+        }
+      },
+      modal: {
+        ondismiss: function(){ btn.disabled = false; msg.textContent = 'Payment cancelled.'; }
+      }
+    });
+    rzp.open();
+  } catch (err) {
+    msg.innerHTML = '<span style="color:#dc2626;">Network error: ' + err.message + '</span>';
+    btn.disabled = false;
+  }
+});
+</script>
+{% endblock %}

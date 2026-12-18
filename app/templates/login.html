@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sign In · Sri Balaji Gears · Smart Attendance{% endblock %}
+{% block title %}Sign In · Smart Attendance{% endblock %}
 {% block bodyclass %}login-page{% endblock %}
 {% block content %}
 <div class="login-wrapper">
@@ -26,17 +26,13 @@
         <div class="login-card-top-row">
           <div class="login-brand">
             <div class="brand-badge-icon">
-              <img src="{{ url_for('static', filename='img/sbg_logo.png') }}" alt="SBG Smart Attendance" class="login-brand-robot-avatar">
+              <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Smart Attendance" class="login-brand-robot-avatar">
             </div>
             <div class="brand-text">
-              <h1>SBG</h1>
-              <span class="enterprise-tag">SRI BALAJI GEARS &bull; SMART ATTENDANCE</span>
+              <h1>Smart Attendance</h1>
+              <span class="enterprise-tag">SMART ATTENDANCE PLATFORM</span>
             </div>
           </div>
-          <button type="button" class="btn-flip-trigger" id="flip-to-back-btn" title="View 3D AI Biometric Architecture & System Specs" aria-label="Platform Info">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            <span>3D AI Specs</span>
-          </button>
         </div>
 
         <p class="login-subtitle">Secure biometric &amp; GPS verified attendance system</p>
@@ -77,6 +73,13 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="login_type" value="{{ active_type or 'employee' }}">
           <div class="form-group">
+            <label for="company_code">Company ID <span style="font-weight:400;opacity:0.7;">(optional for email login)</span></label>
+            <div class="input-with-icon">
+              <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>
+              <input id="company_code" name="company_code" autocapitalize="characters" placeholder="e.g. CMP-1A2B3C (optional)">
+            </div>
+          </div>
+          <div class="form-group">
             <label for="emp_code">Employee Code or Email</label>
             <div class="input-with-icon">
               <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -100,6 +103,11 @@
             <span>Sign in to Dashboard</span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;margin-top:0.5rem;">
+            <a href="{{ url_for('public.home') }}" style="color:var(--brand-accent);font-weight:600;">&larr; Public Website</a>
+            <a href="{{ url_for('public.register') }}" style="color:var(--brand-accent);font-weight:700;">Register Your Company &rarr;</a>
+          </div>
 
           <div class="login-app-links">
             <a href="{{ url_for('download_apk') }}" class="btn sm btn-apk-download">

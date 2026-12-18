@@ -1,0 +1,19 @@
+{% extends "public/layout.html" %}
+{% block title %}{{ title }} · Smart Attendance{% endblock %}
+{% block content %}
+<div class="ph">
+  <div><h2>{{ title }}</h2></div>
+</div>
+<section class="card">
+  {% if doc_type == 'privacy' %}
+    <h3 style="margin-top:0;">Data Isolation &amp; Privacy</h3>
+    <p class="muted">Each company's employee profiles, attendance logs, GPS coordinates, and verification selfies are logically isolated by Company ID. Selfies are stored privately and served only to authorized company HR/Admin users or the employee themselves.</p>
+  {% elif doc_type == 'terms' %}
+    <h3 style="margin-top:0;">Subscription &amp; Usage Terms</h3>
+    <p class="muted">Subscriptions are billed annually in INR. Access is activated upon server-side payment verification. Expired subscriptions pause normal portal access until renewed, while preserving all historical attendance data.</p>
+  {% else %}
+    <h3 style="margin-top:0;">Refund &amp; Cancellation Policy</h3>
+    <p class="muted">Companies may evaluate the platform using the 7-Day Refundable Trial (&#8377;1,000) and cancel anytime within 7 days for a full refund. Eligible refund requests for duplicate charges or billing errors are processed within 7–10 business days after verification.</p>
+  {% endif %}
+</section>
+{% endblock %}

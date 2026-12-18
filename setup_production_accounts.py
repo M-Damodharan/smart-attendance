@@ -1,36 +1,69 @@
+"""Provision or reset initial production HR admin account without hardcoded passwords.
+
+Reads ADMIN_CODE, ADMIN_NAME, ADMIN_PASSWORD from environment variables, or prompts
+interactively via getpass. Always sets must_change_pw=1 so the user is forced to
+set a new password on first login.
+"""
+import getpass
+import os
 import sqlite3
-from werkzeug.security import generate_password_hash, check_password_hash
+import sys
 
-con = sqlite3.connect("instance/attendance.db")
-con.row_factory = sqlite3.Row
+from werkzeug.security import generate_password_hash
 
-# 1. Update HR Admin with password damo12345
-hr_pw = generate_password_hash("damo12345")
-con.execute("UPDATE employees SET password_hash=?, must_change_pw=0, active=1 WHERE emp_code='HR001'", (hr_pw,))
+from app.crypto_utils import validate_password_strength
+from config import Config
 
-# 2. Update employee EMP001 with password 123456789
-emp_pw = generate_password_hash("123456789")
-con.execute("UPDATE employees SET emp_code='EMP001', name='Employee Staff', email='staff@sribalajigears.com', password_hash=?, must_change_pw=0, active=1 WHERE id=2", (emp_pw,))
 
-# 3. Remove demo employees (id 3, 4, 5) and associated records
-con.execute("DELETE FROM leaves WHERE emp_id IN (3, 4, 5)")
-con.execute("DELETE FROM od_requests WHERE emp_id IN (3, 4, 5)")
-con.execute("DELETE FROM attendance WHERE emp_id IN (3, 4, 5)")
-con.execute("DELETE FROM employees WHERE id IN (3, 4, 5)")
+def _get_password(env_var: str, label: str) -> str:
+    pw = os.environ.get(env_var, "").strip()
+    if not pw:
+        pw = getpass.getpass(f"Enter temporary {label} password: ").strip()
+    ok, msg = validate_password_strength(pw)
+    if not ok:
+        raise ValueError(f"Weak {label} password: {msg}")
+    return pw
 
-# 4. Clear all login attempt lockouts
-con.execute("DELETE FROM login_attempts")
 
-con.commit()
+def main() -> int:
+    db_path = Config.DATABASE
+    if not os.path.exists(db_path):
+        print(f"Database not found at {db_path}. Run scripts/init_empty_db.py first.", file=sys.stderr)
+        return 1
 
-print("--- Updated Database Accounts ---")
-for e in con.execute("SELECT id, emp_code, name, role, active FROM employees").fetchall():
-    print(dict(e))
+    admin_code = (os.environ.get("ADMIN_CODE") or "HR001").strip().upper()
+    admin_name = (os.environ.get("ADMIN_NAME") or "HR Admin").strip()
+    try:
+        admin_pw = _get_password("ADMIN_PASSWORD", f"HR Admin ({admin_code})")
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
-hr = con.execute("SELECT password_hash FROM employees WHERE emp_code='HR001'").fetchone()
-print("\nHR001 check 123456789:", check_password_hash(hr["password_hash"], "123456789"))
+    con = sqlite3.connect(db_path)
+    con.row_factory = sqlite3.Row
+    try:
+        hr_hash = generate_password_hash(admin_pw)
+        existing = con.execute("SELECT id FROM employees WHERE emp_code=?", (admin_code,)).fetchone()
+        if existing:
+            con.execute(
+                "UPDATE employees SET password_hash=?, must_change_pw=1, active=1 WHERE id=?",
+                (hr_hash, existing["id"]),
+            )
+            print(f"Updated {admin_code} (password change required on first login).")
+        else:
+            con.execute(
+                "INSERT INTO employees (emp_code, name, department, designation, role, password_hash, must_change_pw, active) "
+                "VALUES (?, ?, 'Human Resources', 'HR', 'hr', ?, 1, 1)",
+                (admin_code, admin_name, hr_hash),
+            )
+            print(f"Created {admin_code} (password change required on first login).")
 
-emp = con.execute("SELECT password_hash FROM employees WHERE emp_code='EMP001'").fetchone()
-print("EMP001 check 123456789:", check_password_hash(emp["password_hash"], "123456789"))
+        con.execute("DELETE FROM login_attempts")
+        con.commit()
+    finally:
+        con.close()
+    return 0
 
-con.close()
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,22 @@
+{% extends "public/layout.html" %}
+{% block title %}Contact Us · Smart Attendance{% endblock %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Contact Us</h2>
+    <span class="muted small">Questions about enterprise onboarding, annual subscriptions, or technical support?</span>
+  </div>
+</div>
+<section class="card">
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid-2">
+      <label>Your Name<input name="name" required></label>
+      <label>Work Email<input type="email" name="email" required></label>
+    </div>
+    <label>Subject<input name="subject" value="Subscription & Onboarding Inquiry" required></label>
+    <label>Message<textarea name="message" rows="4" required></textarea></label>
+    <div><button type="submit" class="btn primary">Send Message</button></div>
+  </form>
+</section>
+{% endblock %}

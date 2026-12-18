@@ -1,0 +1,52 @@
+{% extends "public/layout.html" %}
+{% block title %}Customer Support · Smart Attendance{% endblock %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Company Support Requests</h2>
+    <span class="muted small">Submit tickets and track replies from the platform support team</span>
+  </div>
+  <a href="{{ url_for('hr.dashboard') if g.user and g.user['role'] in ('company_admin','hr') else url_for('emp.dashboard') }}" class="btn sm">Back to Dashboard</a>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h3 style="margin-top:0;">Submit New Support Ticket</h3>
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Subject<input name="subject" required></label>
+      <label>Category
+        <select name="category">
+          <option>General</option><option>Billing &amp; Subscription</option><option>Technical Issue</option><option>Feature Request</option>
+        </select>
+      </label>
+      <label>Priority
+        <select name="priority"><option>Normal</option><option>High</option><option>Urgent</option></select>
+      </label>
+      <label>Message<textarea name="message" rows="4" required></textarea></label>
+      <div><button type="submit" class="btn primary">Submit Ticket</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;">Your Support Tickets</h3>
+    {% if tickets %}
+      {% for t in tickets %}
+        <div style="border-bottom:1px solid var(--border-default);padding:0.75rem 0;">
+          <div style="display:flex;justify-content:space-between;">
+            <strong>#{{ t['id'] }} · {{ t['subject'] }}</strong>
+            <span class="chip">{{ t['status']|upper }}</span>
+          </div>
+          <p class="muted small" style="margin:0.35rem 0;">{{ t['message'] }}</p>
+          {% if t['owner_reply'] %}
+            <div style="background:var(--bg-surface);padding:0.65rem;border-radius:8px;font-size:0.86rem;border:1px solid var(--border-default);">
+              <strong>Owner Reply:</strong> {{ t['owner_reply'] }}
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted small">No support tickets submitted yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

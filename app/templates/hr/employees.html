@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Employee Master · SBG{% endblock %}
+{% block title %}Employee Master · Smart Attendance{% endblock %}
 {% block wrapclass %}wide{% endblock %}
 {% block content %}
 <div class="ph">
@@ -9,8 +9,28 @@
   </div>
   <a class="btn primary" href="{{ url_for('hr.employee_form') }}">+ Add employee</a>
 </div>
-<section class="card tablewrap">
-<table class="employee-master-table">
+
+<div class="saas-toolbar">
+  <input type="search" id="emp-search" class="saas-search-input" placeholder="Search by code, name, department, or email...">
+  <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
+    <select id="emp-role-filter" class="form-control" style="padding:0.5rem 0.75rem;border-radius:10px;border:1px solid var(--border-default);background:var(--bg-page);color:var(--text-main);">
+      <option value="">All Roles</option>
+      <option value="company_admin">Company Admin</option>
+      <option value="hr">HR</option>
+      <option value="staff">Staff</option>
+      <option value="employee">Employee</option>
+      <option value="contract_labour">Contract Labour</option>
+    </select>
+    <select id="emp-status-filter" class="form-control" style="padding:0.5rem 0.75rem;border-radius:10px;border:1px solid var(--border-default);background:var(--bg-page);color:var(--text-main);">
+      <option value="">All Status</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+  </div>
+</div>
+
+<section class="card tablewrap table-wrap">
+<table class="employee-master-table" id="emp-master-table">
   <thead>
     <tr>
       <th style="width:110px">Code</th>
@@ -27,7 +47,7 @@
   </thead>
   <tbody>
   {% for r in rows %}
-  <tr class="{{ '' if r['active'] else 'inactive' }}">
+  <tr class="{{ '' if r['active'] else 'inactive' }}" data-role="{{ r['role'] }}" data-status="{{ 'active' if r['active'] else 'inactive' }}">
     <td><span class="emp-code-pill">{{ r['emp_code'] }}</span></td>
     <td>
       <div class="emp-identity-cell">
@@ -79,4 +99,27 @@
   </tbody>
 </table>
 </section>
+<script>
+(function(){
+  const qEl = document.getElementById('emp-search');
+  const rEl = document.getElementById('emp-role-filter');
+  const sEl = document.getElementById('emp-status-filter');
+  const rows = Array.from(document.querySelectorAll('#emp-master-table tbody tr'));
+  function applyFilter(){
+    const q = (qEl.value || '').trim().toLowerCase();
+    const role = rEl.value;
+    const st = sEl.value;
+    rows.forEach(tr => {
+      const txt = tr.textContent.toLowerCase();
+      const matchQ = !q || txt.includes(q);
+      const matchR = !role || tr.dataset.role === role;
+      const matchS = !st || tr.dataset.status === st;
+      tr.style.display = (matchQ && matchR && matchS) ? '' : 'none';
+    });
+  }
+  qEl?.addEventListener('input', applyFilter);
+  rEl?.addEventListener('change', applyFilter);
+  sEl?.addEventListener('change', applyFilter);
+})();
+</script>
 {% endblock %}

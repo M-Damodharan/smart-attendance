@@ -67,7 +67,7 @@ def build_employee_attendance_doc(emp, start, end, db):
     month_title = start.strftime("%B %Y")
     ws.merge_cells("A1:J1")
     title_cell = ws["A1"]
-    title_cell.value = "SRI BALAJI GEARS (SBG) — MONTHLY ATTENDANCE DOCUMENT"
+    title_cell.value = "Smart Attendance — MONTHLY ATTENDANCE DOCUMENT"
     title_cell.font = Font(bold=True, size=14, color="FFFFFF")
     title_cell.fill = HEAD_FILL
     title_cell.alignment = Alignment(horizontal="center", vertical="center")
@@ -274,7 +274,7 @@ def build_workbook(start, end, emps, reg, db, category_info=None):
     # ---------------- 1. Summary Sheet
     ws = wb.active
     ws.title = "Summary"
-    ws["A1"] = f"SBG (Sri Balaji Gears) — Monthly Attendance Summary ({title})"
+    ws["A1"] = f"Smart Attendance — Monthly Attendance Summary ({title})"
     ws["A1"].font = Font(bold=True, size=14)
     ws["A2"] = (
         f"Category: {cat_name} | Payable days = P + OT + OD + Leave + Holiday + Weekly Off + 0.5×HD + 0.5×Half-day Leave. "
@@ -314,7 +314,7 @@ def build_workbook(start, end, emps, reg, db, category_info=None):
 
     # ---------------- 2. Day-wise grid (Day 1 to 31)
     wg = wb.create_sheet("Day-wise (Day 1 to 31)")
-    wg["A1"] = f"SBG (Sri Balaji Gears) — Day-wise Register Day 1 to Day {len(days)} ({title})"
+    wg["A1"] = f"Smart Attendance — Day-wise Register Day 1 to Day {len(days)} ({title})"
     wg["A1"].font = Font(bold=True, size=14)
     _header(wg, 3, ["Emp Code", "Name", "Category", "Total Days Come"] + [f"Day {d.day}" for d in days])
     _header(wg, 4, ["", "", "", ""] + [d.strftime("%a") for d in days])
@@ -360,7 +360,7 @@ def build_workbook(start, end, emps, reg, db, category_info=None):
 
     # ---------------- 3. Contract Attendance & OT Details Sheet
     wc = wb.create_sheet("Contract Attendance & OT")
-    wc["A1"] = f"SBG (Sri Balaji Gears) — Daily Attendance & Overtime (OT) Report ({title})"
+    wc["A1"] = f"Smart Attendance — Daily Attendance & Overtime (OT) Report ({title})"
     wc["A1"].font = Font(bold=True, size=14)
     wc["A2"] = "Shows regular working hours + overtime (OT) breakdown. For Contract: 10h regular + 2h OT."
 

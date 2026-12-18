@@ -31,16 +31,17 @@ def create_app(test_config=None):
     app.session_interface = DynamicSessionInterface()
     _setup_logging(app)
 
-    from . import ai_assistant, api, auth, db, employee, hr, security_shield, permissions
+    from . import ai_assistant, api, auth, db, employee, hr, security_shield, permissions, tenant, super_admin, public
     from .services import STATUS_LABELS, today
 
     db.init_db(app)
     app.teardown_appcontext(db.close_db)
     app.before_request(auth.load_user)
+    app.before_request(tenant.check_subscription_access)
     app.before_request(auth.check_csrf)
     app.before_request(security_shield.waf_request_interceptor)
 
-    for m in (auth, employee, hr, api, ai_assistant):
+    for m in (public, super_admin, auth, employee, hr, api, ai_assistant):
         app.register_blueprint(m.bp)
 
     @app.context_processor
@@ -51,6 +52,9 @@ def create_app(test_config=None):
             "today": today(),
             "has_permission": permissions.has_permission,
             "is_admin_user": permissions.is_admin_user,
+            "is_super_admin": tenant.is_super_admin,
+            "is_company_admin": tenant.is_company_admin,
+            "is_attendance_eligible": tenant.is_attendance_eligible,
             "MODULE_GROUPS": permissions.MODULE_GROUPS,
         }
 
@@ -111,6 +115,13 @@ def create_app(test_config=None):
         resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         resp.headers["Pragma"] = "no-cache"
         resp.headers["Expires"] = "0"
+        return resp
+
+    @app.route("/favicon.ico")
+    def favicon():
+        from flask import send_from_directory, make_response
+        resp = make_response(send_from_directory(app.static_folder, "favicon.ico", mimetype="image/x-icon"))
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         return resp
 
     @app.route("/download/apk")
@@ -210,7 +221,7 @@ def _start_keep_alive(app):
         time.sleep(15)
         while True:
             try:
-                req = urllib.request.Request(target, headers={"User-Agent": "SBG-Warmup/1.0"})
+                req = urllib.request.Request(target, headers={"User-Agent": "SmartAttendance-Warmup/1.0"})
                 with urllib.request.urlopen(req, timeout=15) as r:
                     if r.getcode() == 200:
                         app.logger.info("Render keepalive ping successful: 200 OK")

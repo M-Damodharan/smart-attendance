@@ -12,7 +12,7 @@ android-sbg/app/build/
 android-sbg/local.properties
 app/static/downloads/SBG.apk
 cloudflared.exe
-app/seed_data/selfies/
+app/seed_data/
 scratch/
 .idea/
 *.pyc

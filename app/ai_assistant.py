@@ -1,4 +1,4 @@
-"""AI Attendance Assistant for SBG Smart Attendance System.
+"""AI Attendance Assistant for Smart Attendance System.
 Provides intelligent, permission-aware answers for employees and HR administrators.
 """
 from datetime import date, datetime, timedelta
@@ -693,7 +693,7 @@ def process_ai_query(user, query: str):
     # 2H. Company Attendance Rules & Policies
     if any(k in q_clean for k in ["rules", "policy", "attendance rules", "half day rule", "full day rule", "working hours rule"]):
         return {
-            "reply": "📌 **SBG Smart Attendance Rules & Policy:**\n\n"
+            "reply": "📌 **Smart Attendance Rules & Policy:**\n\n"
                      "• **Half Day:** 8:00 AM to 2:00 PM (14:00).\n"
                      "• **Full Day:** 8:00 AM to 8:00 PM (20:00).\n"
                      "• **Early Full Day Cutoff:** If an employee clocks out after **4:00 PM (16:00)** having completed required hours, the day counts as **Full Day Present**.\n"
@@ -709,7 +709,7 @@ def process_ai_query(user, query: str):
     # 2I. General Greeting / Help
     name = user["name"].split()[0]
     return {
-        "reply": f"Hello {name}! 👋 I am your **SBG Smart Attendance AI Assistant**.\n\n"
+        "reply": f"Hello {name}! 👋 I am your **Smart Attendance AI Assistant**.\n\n"
                  f"Here are questions you can ask me:\n"
                  f"• *“How many hours have I worked today?”*\n"
                  f"• *“What is my attendance status?”*\n"

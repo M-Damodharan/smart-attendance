@@ -1,0 +1,37 @@
+{% extends "public/layout.html" %}
+{% block title %}Pricing · Smart Attendance{% endblock %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Annual Subscription Plans</h2>
+    <span class="muted small">Transparent yearly pricing for Indian businesses. 18% GST applicable on paid plans</span>
+  </div>
+</div>
+<div class="grid-3">
+  {% for p in plans %}
+  <section class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <span class="chip">{{ p['code'] }}</span>
+      <h3 style="margin:0.65rem 0 0.35rem;">{{ p['name'] }}</h3>
+      <p class="muted small">{{ p['description'] }}</p>
+      <div style="font-size:1.85rem;font-weight:800;margin:1rem 0;">
+        {% if p['code'] == 'TRIAL' %}
+          &#8377;{{ "{:,.0f}".format(p['yearly_price_inr']) }} <span class="muted small" style="font-weight:500;">/ {{ p['trial_days'] }} days (100% refundable)</span>
+        {% elif p['yearly_price_inr'] <= 0 %}
+          Free <span class="muted small" style="font-weight:500;">/ {{ p['trial_days'] }} days</span>
+        {% else %}
+          &#8377;{{ "{:,.0f}".format(p['yearly_price_inr']) }} <span class="muted small" style="font-weight:500;">/ year</span>
+        {% endif %}
+      </div>
+      <div style="font-size:0.85rem;font-weight:700;margin-bottom:0.75rem;">Up to {{ p['max_employees'] }} employees</div>
+      <ul class="muted small" style="padding-left:1.1rem;">
+        {% for f in p['features_list'] %}<li>{{ f }}</li>{% endfor %}
+      </ul>
+    </div>
+    <a href="{{ url_for('public.register', plan=p['code']) }}" class="btn primary" style="margin-top:1.25rem;width:100%;">
+      {% if p['code'] == 'TRIAL' %}Start 7-Day Trial{% else %}Subscribe Now{% endif %}
+    </a>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

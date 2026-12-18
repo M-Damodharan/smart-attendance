@@ -1,32 +1,43 @@
-# Deploying for real (HTTPS server)
+# Smart Attendance SaaS — Production Deployment Guide
 
-You need: a Linux server (any 1 GB VPS is enough for ~100–300 staff), a domain name pointing to its IP, Docker installed.
+## 1. Environment Configuration
+1. Copy `.env.example` to `.env` and fill in strong secrets:
+   - `SECRET_KEY`: `python -c "import secrets; print(secrets.token_hex(32))"`
+   - `DATABASE_URL`: PostgreSQL connection string (`postgresql://user:pass@host:5432/smart_attendance`)
+   - `SUPER_ADMIN_CODE`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`: Application Owner credentials
+   - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`: Razorpay India keys
+2. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
 
+## 2. Database & Migrations
+The application automatically initializes and migrates the schema on startup via `init_db(app)` for both PostgreSQL and SQLite.
+
+## 3. Running in Production (WSGI + HTTPS)
+Run behind Caddy/Nginx with TLS (`HTTPS` is required for Camera, GPS, and WebAuthn):
 ```bash
-# 1. copy the project to the server, then:
-cd smart-attendance
-cp .env.example .env && nano .env        # set DOMAIN, SECRET_KEY, ADMIN_* values
-docker compose up -d --build             # app + automatic HTTPS (ports 80/443 must be open)
-docker compose logs -f app               # should show "HR admin ... created"
+gunicorn -c gunicorn.conf.py wsgi:app
 ```
-Open `https://YOUR-DOMAIN`, sign in with ADMIN_CODE / ADMIN_PASSWORD, set a new password, then:
+Health check endpoint: `GET /healthz` -> `{"status": "ok"}`.
 
-1. **Settings → Offices**: paste your Google Maps link, set the radius.
-2. **Settings → Shifts / Holidays / Leave types**: match your policy.
-3. **Employees → Add**: create each employee (temporary password; they must change it at first login).
-4. Employees open the site on their phone → browser menu → *Add to Home screen*.
+## 4. Razorpay Webhook Setup
+In the Razorpay Dashboard -> Webhooks:
+- URL: `https://your-domain.com/webhooks/razorpay`
+- Secret: match `RAZORPAY_WEBHOOK_SECRET`
+- Events: `payment.captured`, `order.paid`, `payment.failed`
 
-## Without Docker
+## 5. Scheduled Subscription Expiry & Reminder Job
+Run daily via cron or systemd timer:
 ```bash
-pip install -r requirements.txt
-export APP_ENV=production SECRET_KEY=... ADMIN_CODE=HR001 ADMIN_PASSWORD=... 
-gunicorn -c gunicorn.conf.py wsgi:app      # put nginx/Caddy with HTTPS in front
+0 8 * * * /path/to/python /path/to/scripts/run_reminders.py
 ```
 
-## Operations
-* **Backups:** `./backup.sh` (cron daily). Restore = copy `attendance.db` and `selfies/` back into `instance/`.
-* **Forgot password:** HR → Employees → Edit → Reset password, or `python manage.py reset-password CODE`.
-* **Logs:** `instance/app.log` (rotating) and `docker compose logs`.
-* **Health check:** `GET /healthz`.
-* **Update:** replace the code, `docker compose up -d --build` (the database lives in `instance/`, it is kept).
-* **Scale:** SQLite (WAL mode) comfortably handles a few hundred staff punching in the same minute. For thousands, move to PostgreSQL.
+## 6. Automated Database Backups
+- PostgreSQL: `pg_dump "$DATABASE_URL" | gzip > backup_$(date +%F).sql.gz`
+- SQLite: `./backup.sh`
+
+## 7. PWA Installation (Android / iOS / Desktop)
+- **Android (Chrome)**: Open site -> Tap menu -> **Install App / Add to Home Screen**.
+- **iPhone (Safari)**: Open site -> Tap **Share** -> **Add to Home Screen**.
+- **Desktop (Chrome / Edge)**: Click the **Install** icon in the address bar.

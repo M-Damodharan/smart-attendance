@@ -1,0 +1,37 @@
+{% extends "super_admin/layout.html" %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Customer Support Requests</h2>
+    <span class="muted small">Respond to company support tickets and 7-day trial refund inquiries</span>
+  </div>
+</div>
+
+<section class="card">
+  {% for t in tickets %}
+  <div style="border-bottom:1px solid var(--border-default);padding:1rem 0;">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+      <strong>#{{ t['id'] }} · {{ t['subject'] }}</strong>
+      <span class="chip">{{ t['status']|upper }}</span>
+    </div>
+    <div class="muted small" style="margin:0.25rem 0;">
+      Company: {{ t['company_name'] or 'Public Visitor' }} · {{ t['contact_name'] }} ({{ t['contact_email'] }}) · {{ t['created_at'] }}
+    </div>
+    <p>{{ t['message'] }}</p>
+    <form method="post" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="ticket_id" value="{{ t['id'] }}">
+      <select name="status" style="max-width:150px;">
+        {% for st in ('open','in_progress','resolved','closed') %}
+          <option value="{{ st }}" {% if t['status']==st %}selected{% endif %}>{{ st|upper }}</option>
+        {% endfor %}
+      </select>
+      <input name="owner_reply" value="{{ t['owner_reply'] or '' }}" placeholder="Write reply to customer..." style="flex:1;min-width:240px;">
+      <button type="submit" class="btn primary sm">Update &amp; Reply</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="muted small">No support tickets yet.</p>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -148,10 +148,6 @@ def create_backup(reason: str = "manual") -> Dict[str, Any]:
     if not use_cloud or not cloud_export_ok:
         # Local SQLite fallback
         db_path = get_configured_db_path()
-        if not os.path.exists(db_path) or os.path.getsize(db_path) == 0:
-            seed_db = os.path.join(BASE_DIR, "app", "seed_data", "attendance.db")
-            if os.path.exists(seed_db) and os.path.getsize(seed_db) > 0:
-                db_path = seed_db
 
         if os.path.exists(db_path) and os.path.getsize(db_path) > 0:
             try:
@@ -227,22 +223,6 @@ def create_backup(reason: str = "manual") -> Dict[str, Any]:
             json.dump(manifest, f, indent=2)
     except Exception:
         pass
-
-    # Keep seed_data synchronized if app/seed_data/ exists
-    seed_db = os.path.join(BASE_DIR, "app", "seed_data", "attendance.db")
-    seed_selfies = os.path.join(BASE_DIR, "app", "seed_data", "selfies")
-    if os.path.exists(os.path.dirname(seed_db)) and os.path.exists(dest_db):
-        try:
-            shutil.copy2(dest_db, seed_db)
-            if os.path.exists(dest_selfies):
-                os.makedirs(seed_selfies, exist_ok=True)
-                for s in os.listdir(dest_selfies):
-                    try:
-                        shutil.copy2(os.path.join(dest_selfies, s), os.path.join(seed_selfies, s))
-                    except Exception:
-                        pass
-        except Exception:
-            pass
 
     _prune_old_backups()
 
@@ -341,8 +321,6 @@ def build_backup_zip_bytes() -> bytes:
         db_file = os.path.join(backup_dir, "attendance.db") if backup_dir else None
         if not db_file or not os.path.exists(db_file):
             db_file = get_configured_db_path()
-        if not os.path.exists(db_file):
-            db_file = os.path.join(BASE_DIR, "app", "seed_data", "attendance.db")
         if os.path.exists(db_file):
             zf.write(db_file, "attendance.db")
 
@@ -373,7 +351,6 @@ def build_fallback_db_zip_bytes() -> bytes:
         for candidate in [
             os.path.join(LATEST_BACKUP_DIR, "attendance.db"),
             get_configured_db_path(),
-            os.path.join(BASE_DIR, "app", "seed_data", "attendance.db")
         ]:
             if os.path.exists(candidate) and os.path.getsize(candidate) > 0:
                 zf.write(candidate, "attendance.db")
@@ -552,12 +529,9 @@ def restore_backup(file_storage, user_id: Optional[int] = None) -> Dict[str, Any
                 test_conn.close()
                 shutil.copy2(extracted_db, target_db)
 
-            # Update backups/latest and seed_data
+            # Update backups/latest
             try:
                 shutil.copy2(extracted_db, os.path.join(LATEST_BACKUP_DIR, "attendance.db"))
-                seed_db = os.path.join(BASE_DIR, "app", "seed_data", "attendance.db")
-                if os.path.exists(os.path.dirname(seed_db)):
-                    shutil.copy2(extracted_db, seed_db)
             except Exception:
                 pass
 

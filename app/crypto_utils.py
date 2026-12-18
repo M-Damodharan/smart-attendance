@@ -1,4 +1,4 @@
-"""Cryptographic & Security Utilities for SBG Smart Attendance.
+"""Cryptographic & Security Utilities for Smart Attendance.
 
 Provides:
 - Authenticated symmetric encryption (Fernet AES-128-CBC + HMAC-SHA256) for
@@ -131,6 +131,6 @@ def verify_totp_code(secret_b32: str, code: str, window: int = 1) -> bool:
     return False
 
 
-def get_totp_uri(secret_b32: str, account_name: str, issuer: str = "SBG Smart Attendance") -> str:
+def get_totp_uri(secret_b32: str, account_name: str, issuer: str = "Smart Attendance") -> str:
     from urllib.parse import quote
     return f"otpauth://totp/{quote(issuer)}:{quote(account_name)}?secret={secret_b32}&issuer={quote(issuer)}"

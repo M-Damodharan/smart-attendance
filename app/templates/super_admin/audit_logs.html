@@ -1,0 +1,27 @@
+{% extends "super_admin/layout.html" %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>System Activity &amp; Audit Logs</h2>
+    <span class="muted small">Owner actions across companies, plans, refunds, and global settings</span>
+  </div>
+</div>
+
+<section class="card tablewrap">
+  <table>
+    <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Company</th><th>Details</th><th>IP</th></tr></thead>
+    <tbody>
+      {% for l in logs %}
+      <tr>
+        <td>{{ l['ts'] }}</td>
+        <td>{{ l['actor_name'] }}</td>
+        <td><code>{{ l['action'] }}</code></td>
+        <td>{{ l['company_name'] or '-' }}</td>
+        <td>{{ l['details'] }}</td>
+        <td>{{ l['ip'] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

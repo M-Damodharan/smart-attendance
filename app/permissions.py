@@ -1,4 +1,4 @@
-"""Role-Based User & Page Permission Management System for SBG Smart Attendance.
+"""Role-Based User & Page Permission Management System for Smart Attendance.
 
 Provides:
 - Complete module and page catalogue across HR and Employee portals.
@@ -347,12 +347,17 @@ def get_admin_code() -> str:
 
 
 def is_admin_user(user) -> bool:
-    """Requirement 8: Admin must always retain full access.
-    Returns True if the given user is the system administrator.
-    """
+    """Returns True if the given user is a Company Admin, Super Admin, or root HR001 admin."""
     if not user:
         return False
+    role = ""
     emp_code = ""
+    try:
+        role = str(user["role"] or "").strip().lower()
+    except (KeyError, IndexError, TypeError):
+        role = str(getattr(user, "role", "") or "").strip().lower()
+    if role in ("super_admin", "company_admin"):
+        return True
     try:
         emp_code = str(user["emp_code"] or "").strip().upper()
     except (KeyError, IndexError, TypeError):
@@ -379,13 +384,21 @@ def get_full_permissions_dict() -> dict:
 
 
 def get_default_permissions_for_role(role: str) -> dict:
-    """Computes default permissions based on role (hr vs employee).
-    Maintains 100% backward compatibility for existing users without custom overrides.
-    """
+    """Computes default permissions based on role."""
     role = (role or "employee").lower()
+    if role in ("super_admin", "company_admin"):
+        perms = get_full_permissions_dict()
+        # Company Admin / Super Admin do not punch attendance
+        if "emp_punch" in perms:
+            perms["emp_punch"] = {"can_view": 0, "can_add": 0, "can_edit": 0, "can_delete": 0, "can_export": 0}
+        return perms
+
+    effective_role = "employee" if role in ("staff", "employee", "contract_labour") else role
     perms = {}
     for mod_key, mod_info in ALL_MODULES.items():
-        has_role = role in mod_info.get("default_roles", [])
+        has_role = effective_role in mod_info.get("default_roles", [])
+        if effective_role == "hr" and mod_key == "emp_punch":
+            has_role = False
         perms[mod_key] = {
             "can_view": 1 if has_role and "view" in mod_info["actions"] else 0,
             "can_add": 1 if has_role and "add" in mod_info["actions"] else 0,
@@ -399,13 +412,14 @@ def get_default_permissions_for_role(role: str) -> dict:
 def get_user_permissions(db, user_id: int, user_role: str = None, emp_code: str = None):
     """Loads effective permissions for a user.
     Returns (permissions_dict, is_custom_boolean).
-    If user is Admin (HR001), returns full access unconditionally.
-    If custom records exist in user_page_permissions, returns the custom permissions.
-    Otherwise, falls back to default role permissions.
     """
+    role_low = (user_role or "").strip().lower()
     admin_code = get_admin_code()
-    if emp_code and emp_code.strip().upper() == admin_code:
-        return get_full_permissions_dict(), False
+    if role_low in ("super_admin", "company_admin") or (emp_code and emp_code.strip().upper() == admin_code):
+        perms = get_full_permissions_dict()
+        if role_low in ("super_admin", "company_admin", "hr") and "emp_punch" in perms:
+            perms["emp_punch"] = {"can_view": 0, "can_add": 0, "can_edit": 0, "can_delete": 0, "can_export": 0}
+        return perms, False
 
     # Check if user has custom records in user_page_permissions
     rows = db.execute(

@@ -1,4 +1,4 @@
-"""SBG Cyber Defense & AI Security Shield.
+"""Smart Attendance Security Shield & AI Security Shield.
 Protects the attendance application, database, authentication, and AI assistant
 from attacks, data tampering, prompt injections, SQLi, XSS, and unauthorized data leaks.
 """
@@ -154,7 +154,7 @@ def waf_request_interceptor():
         is_threat, threat_type, matched = scan_threats(f"{k} {v}", check_prompt_injection=is_ai_endpoint)
         if is_threat:
             log_security_event(threat_type, f"GET query param: {k}={matched}", source="WAF_URL")
-            abort(403, "Access Denied: Malicious activity detected by SBG Cyber Defense Shield.")
+            abort(403, "Access Denied: Malicious activity detected by Smart Attendance Security Shield Shield.")
 
     # 2. Inspect Form submissions
     if request.form:
@@ -167,7 +167,7 @@ def waf_request_interceptor():
             is_threat, threat_type, matched = scan_threats(str(v), check_prompt_injection=is_ai_endpoint)
             if is_threat:
                 log_security_event(threat_type, f"POST form field: {k}={matched}", source="WAF_FORM")
-                abort(403, "Access Denied: Malicious request payload blocked by SBG Cyber Defense Shield.")
+                abort(403, "Access Denied: Malicious request payload blocked by Smart Attendance Security Shield Shield.")
 
     # 3. Inspect JSON payloads
     if request.is_json:
@@ -185,7 +185,7 @@ def waf_request_interceptor():
                         log_security_event(threat_type, f"JSON payload: {k}={matched}", source="WAF_JSON")
                         resp = jsonify({
                             "ok": False,
-                            "error": "Access Denied: Malicious payload blocked by SBG Cyber Defense Shield.",
+                            "error": "Access Denied: Malicious payload blocked by Smart Attendance Security Shield Shield.",
                             "shield_status": "BLOCKED"
                         })
                         resp.status_code = 403

@@ -1,6 +1,6 @@
 /**
  * Android Native Biometric & WebAuthn Platform Authenticator Helper
- * Uses AndroidX BiometricPrompt (Fingerprint / Face Unlock) inside the SBG Android App,
+ * Uses AndroidX BiometricPrompt (Fingerprint / Face Unlock) inside the Smart Attendance Android App,
  * and standard WebAuthn platform authenticators in supported browsers.
  */
 window.WebAuthnHelper = (() => {

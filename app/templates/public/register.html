@@ -1,0 +1,45 @@
+{% extends "public/layout.html" %}
+{% block title %}Company Registration · Smart Attendance{% endblock %}
+{% block content %}
+<div class="ph">
+  <div>
+    <h2>Register Your Company</h2>
+    <span class="muted small">Create your isolated company workspace, assign a subscription plan, and get started in minutes</span>
+  </div>
+</div>
+
+<section class="card">
+  <div style="display:flex;gap:0.65rem;flex-wrap:wrap;margin-bottom:1.25rem;font-size:0.82rem;font-weight:700;">
+    <span class="chip" style="background:var(--brand-primary);color:#fff;">1. Company &amp; Admin Details</span>
+    <span class="chip">2. Payment Verification</span>
+    <span class="chip">3. Workspace Active</span>
+  </div>
+
+  <form method="post" action="{{ url_for('public.register') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid-2">
+      <label>Company Name *<input name="company_name" required placeholder="Acme Precision Pvt Ltd"></label>
+      <label>Company Email *<input type="email" name="company_email" required placeholder="admin@company.com"></label>
+      <label>Contact Number *<input name="phone" required placeholder="+91 98765 43210"></label>
+      <label>Employee Count *<input type="number" name="employee_count" min="1" value="25" required></label>
+    </div>
+    <label>Company Address *<input name="address" required placeholder="Industrial Estate, Chennai, Tamil Nadu"></label>
+    <div class="grid-2">
+      <label>Admin Name *<input name="admin_name" required placeholder="Full Name"></label>
+      <label>Admin Password * (min 8 chars, letters + numbers)<input type="password" name="password" required minlength="8"></label>
+    </div>
+    <label>Select Subscription Plan *
+      <select name="plan_id" required>
+        {% for p in plans %}
+          <option value="{{ p['id'] }}" {% if selected_plan_code == p['code'] %}selected{% endif %}>
+            {{ p['name'] }} — {% if p['code'] == 'TRIAL' %}&#8377;{{ "{:,.0f}".format(p['yearly_price_inr']) }} ({{ p['trial_days'] }} Days Refundable Trial){% elif p['yearly_price_inr'] <= 0 %}Free ({{ p['trial_days'] }} Days Trial){% else %}&#8377;{{ "{:,.0f}".format(p['yearly_price_inr']) }}/year + GST (Up to {{ p['max_employees'] }} employees){% endif %}
+          </option>
+        {% endfor %}
+      </select>
+    </label>
+    <div>
+      <button type="submit" class="btn primary" style="width:100%;">Create Company Account &amp; Continue</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

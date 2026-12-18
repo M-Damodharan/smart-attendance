@@ -1,8 +1,8 @@
-// SBG Smart Attendance High-Performance Service Worker
+// Smart Attendance High-Performance Service Worker
 // Automatically caches static styles, scripts, and shell assets for sub-millisecond page loads.
 // Core application logic (JS, CSS) uses network-first to ensure live bug fixes take effect immediately.
 
-const CACHE_NAME = 'sbg-static-v13';
+const CACHE_NAME = 'smart-attendance-v15';
 const PRECACHE_ASSETS = [
   '/static/css/style.css',
   '/static/js/app.js',

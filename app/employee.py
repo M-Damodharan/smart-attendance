@@ -109,10 +109,11 @@ def dashboard():
 @employee_required
 @permission_required("emp_punch", "view")
 def punch():
+    from .tenant import is_attendance_eligible
     db, u = get_db(), g.user
-    if u.get("role") == "hr":
-        flash("Admin accounts are excluded from attendance and cannot Punch In or Punch Out.", "info")
-        return redirect(url_for("hr.dashboard"))
+    if not is_attendance_eligible(u, getattr(g, "company", None)):
+        flash("Your account role is excluded from attendance punching.", "info")
+        return redirect(url_for("hr.dashboard") if u.get("role") in ("hr", "company_admin") else url_for("emp.dashboard"))
     check_and_sync_missed_punches(db)
     t = today()
     now_dt = now()
@@ -216,7 +217,7 @@ def export_history():
             {"label": "Department", "value": dept_name},
             {"label": "Period", "value": start.strftime("%B %Y")},
         ]
-        logo_path = os.path.join(current_app.root_path, "static", "img", "sbg_logo.png")
+        logo_path = os.path.join(current_app.root_path, "static", "img", "logo.png")
         if fmt == "pdf":
             buf = build_pdf_document(
                 title=f"Monthly Attendance Record ({start.strftime('%B %Y')})",
